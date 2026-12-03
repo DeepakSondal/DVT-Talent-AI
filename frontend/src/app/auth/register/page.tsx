@@ -442,7 +442,7 @@ function RegisterContentForm({ portalParam }: { portalParam: string | null }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -452,22 +452,6 @@ function RegisterContentForm({ portalParam }: { portalParam: string | null }) {
                 >
                   <Google className="w-4 h-4 text-slate-500" />
                   <span>Google</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.href = resolveSocialAuthUrl("microsoft", portal);
-                  }}
-                  className="h-10 rounded-xl bg-muted/30 border border-border hover:bg-muted transition-colors flex items-center justify-center gap-2 text-xs font-medium text-foreground"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 21 21" aria-hidden="true">
-                    <rect x="1" y="1" width="9" height="9" fill="#f25022" />
-                    <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
-                    <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
-                    <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
-                  </svg>
-                  <span>Microsoft</span>
                 </button>
 
                 <button
