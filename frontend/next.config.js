@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const isProd = process.env.NODE_ENV === "production";
-const backendOrigin = (process.env.BACKEND_API_URL || process.env.INTERNAL_API_URL || "http://127.0.0.1:8000")
+const defaultBackendOrigin = isProd ? "https://api.dvttalent.com" : "http://127.0.0.1:8000";
+const backendOrigin = (process.env.BACKEND_API_URL || process.env.INTERNAL_API_URL || defaultBackendOrigin)
   .replace(/\/api\/v1\/?$/, "")
   .replace(/\/$/, "");
 

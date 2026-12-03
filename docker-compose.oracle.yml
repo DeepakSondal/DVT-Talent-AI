@@ -1,0 +1,184 @@
+# ------------------------------------------------------------------
+# DVT Talent AI — Cloudflare Workers + Oracle Always Free ARM64 Hybrid
+#
+# Frontend (dvttalent.com) runs on Cloudflare Workers.
+# This compose runs the entire backend stack 24/7 on an Oracle Always Free
+# VM.Standard.A1.Flex (up to 4 OCPU / 24 GB RAM / 200 GB disk) and exposes
+# api.dvttalent.com outbound-only via Cloudflare Tunnel (zero open ports).
+#
+# Usage:
+#   docker compose --env-file .env-production -f docker-compose.oracle.yml up -d --build
+# ------------------------------------------------------------------
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: api
+    container_name: dvt_api
+    env_file: ./.env-production
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    restart: always
+    environment:
+      - APP_ENV=production
+      - IS_PRODUCTION=true
+      - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - DATABASE_SYNC_URL=${DATABASE_SYNC_URL:-postgresql://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/1}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+      - APP_BASE_URL=${APP_BASE_URL:-https://dvttalent.com}
+      - FRONTEND_URL=${FRONTEND_URL:-https://dvttalent.com}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://dvttalent.com,https://www.dvttalent.com}
+    networks:
+      - dvt_network
+    mem_limit: 4g
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    volumes:
+      - dvt_storage:/app/storage
+      - dvt_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: worker
+    container_name: dvt_worker
+    env_file: ./.env-production
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=4 --max-tasks-per-child=100 --max-memory-per-child=768000
+    restart: always
+    environment:
+      - APP_ENV=production
+      - IS_PRODUCTION=true
+      - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - DATABASE_SYNC_URL=${DATABASE_SYNC_URL:-postgresql://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/1}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+    networks:
+      - dvt_network
+    mem_limit: 4g
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    volumes:
+      - dvt_storage:/app/storage
+      - dvt_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A workers.celery_app inspect ping --timeout=5 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: scheduler
+    container_name: dvt_scheduler
+    env_file: ./.env-production
+    command: celery -A workers.celery_app beat --loglevel=info --scheduler celery.beat:PersistentScheduler -s /app/storage/celerybeat-schedule
+    restart: always
+    environment:
+      - APP_ENV=production
+      - IS_PRODUCTION=true
+      - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - DATABASE_SYNC_URL=${DATABASE_SYNC_URL:-postgresql://dvt_user:${DB_PASSWORD}@db:5432/dvt_talent}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/1}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+    networks:
+      - dvt_network
+    mem_limit: 512m
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    volumes:
+      - dvt_storage:/app/storage
+
+  redis:
+    image: redis:7-alpine
+    container_name: dvt_redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    restart: always
+    mem_limit: 768m
+    volumes:
+      - dvt_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dvt_network
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: dvt_db
+    restart: always
+    environment:
+      - POSTGRES_USER=dvt_user
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=dvt_talent
+    volumes:
+      - dvt_pgdata:/var/lib/postgresql/data
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dvt_user -d dvt_talent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dvt_network
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: dvt_cloudflared
+    restart: always
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m
+    networks:
+      - dvt_network
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: dvt_uptime_kuma
+    restart: always
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - dvt_uptime_kuma:/app/data
+    mem_limit: 512m
+    networks:
+      - dvt_network
+
+networks:
+  dvt_network:
+    driver: bridge
+
+volumes:
+  dvt_pgdata:
+  dvt_redis_data:
+  dvt_storage:
+  dvt_uploads:
+  dvt_uptime_kuma:
