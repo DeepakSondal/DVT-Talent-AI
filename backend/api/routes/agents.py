@@ -86,7 +86,7 @@ class PipelineTrigger(BaseModel):
     sources: Optional[List[str]] = None
     require_uploaded_resume: bool = False
     enable_screening: bool = False
-    enabled_stages: Optional[List[str]] = None
+    enabled_stages: Optional[List[str]] = ["sourcing", "critic"]
 
 
 async def _resolve_tenant_job_id(
