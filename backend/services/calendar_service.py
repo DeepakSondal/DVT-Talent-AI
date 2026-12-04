@@ -75,7 +75,7 @@ def build_interview_ics(
         attendee.params["cn"] = vText(candidate_name)
         attendee.params["ROLE"] = vText("REQ-PARTICIPANT")
         attendee.params["RSVP"] = vText("TRUE")
-        event.add("attendee", attendee, encode=0)
+        event.add("attendee", attendee, encode=False)
 
     cal.add_component(event)
     return bytes(cal.to_ical())
