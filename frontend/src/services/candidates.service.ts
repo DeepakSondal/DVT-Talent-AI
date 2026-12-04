@@ -30,9 +30,40 @@ export const candidatesService = {
 
   scheduleInterview: (
     id: string,
-    payload: { scheduled_date: string; scheduled_time?: string }
-  ): Promise<{ scheduled_interviews: Array<{ scheduled_date: string; scheduled_time: string }>; status: string }> =>
+    payload: { scheduled_date: string; scheduled_time?: string; job_id?: string }
+  ): Promise<{
+    scheduled_interviews: Array<{ scheduled_date: string; scheduled_time: string }>;
+    status: string;
+    ics_download_url?: string;
+  }> =>
     http.post(`/candidates/${id}/interviews`, payload).then((r) => r.data),
+
+  downloadInterviewIcs: async (id: string, jobId?: string): Promise<void> => {
+    const response = await http.get(`/candidates/${id}/interviews/ics`, {
+      params: jobId ? { job_id: jobId } : undefined,
+      responseType: "blob",
+    });
+    const blob = new Blob([response.data], { type: "text/calendar;charset=utf-8" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `interview_${id}.ics`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  },
+
+  fetchResumeBlob: async (id: string): Promise<{ blob: Blob; contentType: string }> => {
+    const response = await http.get(`/candidates/${id}/resume/download`, {
+      responseType: "blob",
+    });
+    const contentType = String(response.headers["content-type"] || "application/octet-stream");
+    return {
+      blob: new Blob([response.data], { type: contentType }),
+      contentType,
+    };
+  },
 
   uploadResume: (id: string, file: File): Promise<any> => {
     const formData = new FormData();

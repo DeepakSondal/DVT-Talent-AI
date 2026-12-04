@@ -98,8 +98,15 @@ async def generate_screening_guide(
     prompt_parts.append(f"Job Description:\n{safe_job_description}")
     prompt = "\n\n".join(prompt_parts)
 
+    try:
+        from services.circuit_breaker import call_async_with_breaker, llm_breaker
+    except ImportError:
+        from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+
     if deps:
-        result = await screening_agent.run(
+        result = await call_async_with_breaker(
+            llm_breaker,
+            screening_agent.run,
             prompt,
             deps=deps,
             model=get_pydantic_model(deps=deps),
@@ -109,7 +116,9 @@ async def generate_screening_guide(
         import httpx
         async with httpx.AsyncClient() as client:
             d = AgentDeps(http_client=client, tenant_id=effective_tenant)
-            result = await screening_agent.run(
+            result = await call_async_with_breaker(
+                llm_breaker,
+                screening_agent.run,
                 prompt,
                 deps=d,
                 model=get_pydantic_model(deps=d),
@@ -217,8 +226,15 @@ async def generate_interview_prep_cards(
 
     prompt = "\n\n".join(prompt_parts)
 
+    try:
+        from services.circuit_breaker import call_async_with_breaker, llm_breaker
+    except ImportError:
+        from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+
     if deps is not None:
-        result = await interview_prep_agent.run(
+        result = await call_async_with_breaker(
+            llm_breaker,
+            interview_prep_agent.run,
             prompt,
             deps=deps,
             model=get_pydantic_model(deps=deps),
@@ -228,7 +244,9 @@ async def generate_interview_prep_cards(
         import httpx
         async with httpx.AsyncClient() as client:
             d = AgentDeps(http_client=client, tenant_id=effective_tenant)
-            result = await interview_prep_agent.run(
+            result = await call_async_with_breaker(
+                llm_breaker,
+                interview_prep_agent.run,
                 prompt,
                 deps=d,
                 model=get_pydantic_model(deps=d),

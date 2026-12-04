@@ -178,15 +178,28 @@ class AgentOrchestrator:
             log.warning("llm_guardrail_throttled", tenant_id=tenant_key, reason=rl_reason)
             await asyncio.sleep(2.0)
 
+        import pybreaker
+        try:
+            from services.circuit_breaker import call_async_with_breaker, llm_breaker
+        except ImportError:
+            from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+
         if hasattr(agent, "run_async"):
-            return await agent.run_async(prompt, deps=deps, model=model, model_settings=model_settings)
+            return await call_async_with_breaker(
+                llm_breaker, agent.run_async, prompt, deps=deps, model=model, model_settings=model_settings
+            )
 
         last_error = None
         for attempt in range(max_attempts):
             try:
                 if attempt > 0:
                     await asyncio.sleep(4.0 * attempt)
-                return await agent.run(prompt, deps=deps, model=model, model_settings=model_settings)
+                return await call_async_with_breaker(
+                    llm_breaker, agent.run, prompt, deps=deps, model=model, model_settings=model_settings
+                )
+            except pybreaker.CircuitBreakerError:
+                log.warning("llm_circuit_breaker_open", tenant_id=tenant_key)
+                raise
             except Exception as e:
                 last_error = e
                 err_str = str(e).lower()

@@ -547,11 +547,37 @@ async def _query_web_signals(deps: AgentDeps, query: str) -> str:
     headers = {"X-API-KEY": deps.serper_key, "Content-Type": "application/json"}
     data = {"q": f"{query} site:linkedin.com/in", "num": 5}
 
+    import httpx
+    import pybreaker
     try:
-        resp = await deps.http_client.post(url, headers=headers, json=data, timeout=3.5)
+        from services.circuit_breaker import (
+            ProviderTransientError,
+            call_async_with_breaker,
+            serper_breaker,
+        )
+    except ImportError:
+        from backend.services.circuit_breaker import (  # type: ignore
+            ProviderTransientError,
+            call_async_with_breaker,
+            serper_breaker,
+        )
+
+    async def _post_serper() -> httpx.Response:
+        try:
+            resp = await deps.http_client.post(url, headers=headers, json=data, timeout=3.5)
+        except httpx.HTTPError as exc:
+            raise ProviderTransientError(f"Serper network failure: {exc}") from exc
+        if resp.status_code >= 500:
+            raise ProviderTransientError(f"Serper upstream {resp.status_code}")
+        return resp
+
+    try:
+        resp = await call_async_with_breaker(serper_breaker, _post_serper)
         if resp.status_code == 200:
             _set_sourcing_cache(cache_key, resp.text, tenant_id=deps.tenant_id, ttl_seconds=3600)
         return resp.text
+    except pybreaker.CircuitBreakerError:
+        return "Web Search Skipped: Serper circuit breaker open."
     except Exception as e:
         return f"Web Search Failed: {str(e)}"
 
@@ -709,8 +735,14 @@ async def synthesize_talent(jd: str, tenant_id: str) -> SourcingSynthesis:
         deps = AgentDeps(http_client=client, tenant_id=safe_tenant)
         prefetched = await prefetch_all_sourcing_signals(deps, safe_jd)
         safe_prefetched, _ = sanitizer_service.sanitize(prefetched or "")
-        result = await sourcing_agent.run(
+        try:
+            from services.circuit_breaker import call_async_with_breaker, llm_breaker
+        except ImportError:
+            from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+        result = await call_async_with_breaker(
+            llm_breaker,
+            sourcing_agent.run,
             f"Source and synthesize top talent for this role: {safe_jd}\n\nPre-fetched multi-source candidate signals (use directly without redundant tool calls):\n{safe_prefetched}",
-            deps=deps
+            deps=deps,
         )
         return result.output

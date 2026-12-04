@@ -5,9 +5,11 @@ and token/cost observation to prevent provider quota exhaustion.
 """
 from typing import Any, Dict, List, Optional
 
+import pybreaker
 import structlog
 
 from config import settings
+from services.circuit_breaker import call_async_with_breaker, llm_breaker
 
 log = structlog.get_logger(__name__)
 
@@ -73,7 +75,9 @@ class LLMGateway:
         backup_models = [m for m in fallbacks if m != chosen_model]
 
         try:
-            response = await litellm.acompletion(
+            response = await call_async_with_breaker(
+                llm_breaker,
+                litellm.acompletion,
                 model=chosen_model,
                 messages=messages,
                 temperature=temperature,
@@ -96,6 +100,9 @@ class LLMGateway:
                 "model": model_name,
                 "usage": usage_dict,
             }
+        except pybreaker.CircuitBreakerError as exc:
+            log.warning("llm_gateway_circuit_open", model=chosen_model, error=str(exc))
+            raise
         except Exception as exc:
             log.error("llm_gateway_completion_failed", error=str(exc))
             raise exc

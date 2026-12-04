@@ -17,6 +17,7 @@ import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
+from rapidfuzz import fuzz
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,22 +160,76 @@ class TailorResumeResponse(BaseModel):
 
 
 # ── Career-Ops Scoring Engine (Deterministic Core) ──────────────────────────
+_SKILL_ALIASES = {
+    "js": "javascript",
+    "ts": "typescript",
+    "py": "python",
+    "k8s": "kubernetes",
+    "postgres": "postgresql",
+    "pg": "postgresql",
+    "mongo": "mongodb",
+    "reactjs": "react",
+    "nextjs": "next",
+    "nodejs": "node",
+    "vuejs": "vue",
+}
+
+
+def _canonicalize_skill(raw: str) -> str:
+    """Normalize skill strings (e.g. 'React.js' -> 'react', 'Next.js' -> 'next', 'Postgres' -> 'postgresql')."""
+    cleaned = re.sub(r"\.js$", "", raw.strip().lower())
+    cleaned = re.sub(r"[^a-z0-9+#]+", "", cleaned)
+    return _SKILL_ALIASES.get(cleaned, cleaned)
+
+
+def match_skills_fuzzy(
+    candidate_skills: List[str],
+    job_skills: List[str],
+    threshold: float = 86.0,
+) -> Tuple[List[str], List[str]]:
+    """Match candidate skills against job skills using canonical normalization + RapidFuzz similarity."""
+    cand_raw = [s.strip().lower() for s in (candidate_skills or []) if s and s.strip()]
+    job_raw = list(dict.fromkeys(s.strip().lower() for s in (job_skills or []) if s and s.strip()))
+    cand_canon = [_canonicalize_skill(s) for s in cand_raw]
+    cand_canon_set = set(cand_canon)
+
+    matched: List[str] = []
+    gaps: List[str] = []
+    for js in job_raw:
+        j_canon = _canonicalize_skill(js)
+        if js in cand_raw or (j_canon and j_canon in cand_canon_set):
+            matched.append(js)
+            continue
+        # Fuzzy match only for skills >= 4 chars to avoid false positives (e.g. "c" vs "c++", "go" vs "git")
+        is_fuzzy = False
+        if len(j_canon) >= 4:
+            for c_canon in cand_canon:
+                if len(c_canon) >= 4 and fuzz.ratio(c_canon, j_canon) >= threshold:
+                    is_fuzzy = True
+                    break
+        if is_fuzzy:
+            matched.append(js)
+        else:
+            gaps.append(js)
+    return matched, gaps
+
+
 def compute_career_ops_score(
     candidate: Candidate,
     job: Job,
     company_name: str,
 ) -> CareerOpsDimensions:
-    cand_skills = set(s.lower().strip() for s in (candidate.skills or []))
-    job_skills = set(s.lower().strip() for s in (job.skills_required or []))
-    
-    matched = list(cand_skills.intersection(job_skills))
-    gaps = list(job_skills.difference(cand_skills))
-    
+    cand_skill_list = [s for s in (candidate.skills or []) if isinstance(s, str) and s.strip()]
+    job_skill_list = [s for s in (job.skills_required or []) if isinstance(s, str) and s.strip()]
+
+    matched, gaps = match_skills_fuzzy(cand_skill_list, job_skill_list)
+    total_job_skills = len(matched) + len(gaps)
+
     # 1. CV Match (0 to 5)
-    if not job_skills:
+    if not total_job_skills:
         cv_match = 3.8
     else:
-        ratio = len(matched) / len(job_skills)
+        ratio = len(matched) / total_job_skills
         # Experience alignment bonus/penalty
         exp_delta = int(cast(Any, candidate.experience_years) or 0) - int(cast(Any, job.experience_years) or 0)
         exp_adj = 0.5 if exp_delta >= 0 else max(-1.5, exp_delta * 0.4)

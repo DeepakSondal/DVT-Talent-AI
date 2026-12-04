@@ -47,6 +47,7 @@ frontend/test-results/
 test-results/
 frontend/playwright-report/
 frontend/playwright/.cache/
+frontend/public/pdf.worker.min.mjs
 
 # Docker
 *.log

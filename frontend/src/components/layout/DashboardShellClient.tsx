@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { ErrorBoundaryWrapper } from "@/components/shared/ErrorBoundaryWrapper";
 import { tenantsApi } from "@/lib/api";
 
 interface DashboardShellClientProps {
@@ -33,8 +34,10 @@ export function DashboardShellClient({
   return (
     <>
       <SidebarLayout>
-        {/* nuqs / useSearchParams require a Suspense boundary for Next.js 15 */}
-        <Suspense>{children}</Suspense>
+        <ErrorBoundaryWrapper sectionName="Dashboard">
+          {/* nuqs / useSearchParams require a Suspense boundary for Next.js 15 */}
+          <Suspense>{children}</Suspense>
+        </ErrorBoundaryWrapper>
       </SidebarLayout>
 
       {showWizard && (
