@@ -13,12 +13,18 @@ from email.utils import formataddr
 from typing import Any, Dict, Optional, cast
 
 import httpx
+import pybreaker
 import structlog
 from jose import jwt  # pyrefly: ignore[untyped-import]
 from sqlalchemy import select
 
 from config import settings
 from db.models import AsyncSessionLocal, EmailSent, EmailStatus, Tenant, User
+from services.circuit_breaker import (
+    ProviderTransientError,
+    call_async_with_breaker,
+    email_provider_breaker,
+)
 from services.security_service import decrypt_pii, encrypt_pii
 
 log = structlog.get_logger()
@@ -309,28 +315,43 @@ async def _deliver_oauth_message(
             return True
 
         raw_b64 = base64.urlsafe_b64encode(msg.as_bytes()).decode("utf-8")
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-                headers={"Authorization": f"Bearer {token}"},
-                json={"raw": raw_b64},
-            )
-            if resp.status_code == 401 and sender_cfg.refresh_token:
-                new_token = await _refresh_google_access_token(sender_cfg.refresh_token)
-                if new_token:
-                    await _persist_refreshed_oauth_token(sender_cfg.tenant_id, "google", new_token)
+
+        async def _send_google() -> httpx.Response:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                try:
                     resp = await client.post(
                         "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-                        headers={"Authorization": f"Bearer {new_token}"},
+                        headers={"Authorization": f"Bearer {token}"},
                         json={"raw": raw_b64},
                     )
-            if resp.status_code in (200, 202):
-                try:
-                    sender_cfg.last_provider_message_id = resp.json().get("id")
-                except Exception as exc:
-                    log.debug("provider_message_id_parse_skipped", provider=sender_cfg.provider, error=str(exc))
-                return True
+                    if resp.status_code == 401 and sender_cfg.refresh_token:
+                        new_token = await _refresh_google_access_token(sender_cfg.refresh_token)
+                        if new_token:
+                            await _persist_refreshed_oauth_token(sender_cfg.tenant_id, "google", new_token)
+                            resp = await client.post(
+                                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                                headers={"Authorization": f"Bearer {new_token}"},
+                                json={"raw": raw_b64},
+                            )
+                except httpx.HTTPError as exc:
+                    raise ProviderTransientError(f"Gmail network failure: {exc}") from exc
+                if resp.status_code >= 500:
+                    raise ProviderTransientError(f"Gmail upstream {resp.status_code}")
+                return resp
+
+        try:
+            resp = await call_async_with_breaker(email_provider_breaker, _send_google)
+        except (pybreaker.CircuitBreakerError, ProviderTransientError) as exc:
+            log.warning("email_provider_circuit_blocked", provider="google", error=str(exc))
             return False
+
+        if resp.status_code in (200, 202):
+            try:
+                sender_cfg.last_provider_message_id = resp.json().get("id")
+            except Exception as exc:
+                log.debug("provider_message_id_parse_skipped", provider=sender_cfg.provider, error=str(exc))
+            return True
+        return False
 
     if sender_cfg.provider == "microsoft":
         if not token and sender_cfg.refresh_token:
@@ -361,22 +382,35 @@ async def _deliver_oauth_message(
             },
             "saveToSentItems": True,
         }
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                "https://graph.microsoft.com/v1.0/me/sendMail",
-                headers={"Authorization": f"Bearer {token}"},
-                json=payload,
-            )
-            if resp.status_code == 401 and sender_cfg.refresh_token:
-                new_token = await _refresh_microsoft_access_token(sender_cfg.refresh_token)
-                if new_token:
-                    await _persist_refreshed_oauth_token(sender_cfg.tenant_id, "microsoft", new_token)
+        async def _send_microsoft() -> httpx.Response:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                try:
                     resp = await client.post(
                         "https://graph.microsoft.com/v1.0/me/sendMail",
-                        headers={"Authorization": f"Bearer {new_token}"},
+                        headers={"Authorization": f"Bearer {token}"},
                         json=payload,
                     )
-            return resp.status_code in (200, 202)
+                    if resp.status_code == 401 and sender_cfg.refresh_token:
+                        new_token = await _refresh_microsoft_access_token(sender_cfg.refresh_token)
+                        if new_token:
+                            await _persist_refreshed_oauth_token(sender_cfg.tenant_id, "microsoft", new_token)
+                            resp = await client.post(
+                                "https://graph.microsoft.com/v1.0/me/sendMail",
+                                headers={"Authorization": f"Bearer {new_token}"},
+                                json=payload,
+                            )
+                except httpx.HTTPError as exc:
+                    raise ProviderTransientError(f"Microsoft Graph network failure: {exc}") from exc
+                if resp.status_code >= 500:
+                    raise ProviderTransientError(f"Microsoft Graph upstream {resp.status_code}")
+                return resp
+
+        try:
+            resp = await call_async_with_breaker(email_provider_breaker, _send_microsoft)
+        except (pybreaker.CircuitBreakerError, ProviderTransientError) as exc:
+            log.warning("email_provider_circuit_blocked", provider="microsoft", error=str(exc))
+            return False
+        return resp.status_code in (200, 202)
 
     if sender_cfg.provider == "resend" and token:
         if token.startswith("simulated_"):
@@ -388,29 +422,43 @@ async def _deliver_oauth_message(
         if os.getenv("PYTEST_CURRENT_TEST") and not settings.is_production:
             log.info("resend_simulated_delivery", to=to_address, sender=sender_cfg.sender_email)
             return True
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                "https://api.resend.com/emails",
-                headers={"Authorization": f"Bearer {token}"},
-                json={
-                    "from": sender_cfg.from_header,
-                    "to": [to_address],
-                    "reply_to": sender_cfg.reply_to_email,
-                    "subject": subject,
-                    "text": body,
-                    "headers": {
-                        "List-Unsubscribe": msg["List-Unsubscribe"] or "",
-                        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-                    },
-                },
-            )
-            if resp.status_code in (200, 201, 202):
+        async def _send_resend() -> httpx.Response:
+            async with httpx.AsyncClient(timeout=15.0) as client:
                 try:
-                    sender_cfg.last_provider_message_id = resp.json().get("id")
-                except Exception as exc:
-                    log.debug("provider_message_id_parse_skipped", provider=sender_cfg.provider, error=str(exc))
-                return True
+                    resp = await client.post(
+                        "https://api.resend.com/emails",
+                        headers={"Authorization": f"Bearer {token}"},
+                        json={
+                            "from": sender_cfg.from_header,
+                            "to": [to_address],
+                            "reply_to": sender_cfg.reply_to_email,
+                            "subject": subject,
+                            "text": body,
+                            "headers": {
+                                "List-Unsubscribe": msg["List-Unsubscribe"] or "",
+                                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+                            },
+                        },
+                    )
+                except httpx.HTTPError as exc:
+                    raise ProviderTransientError(f"Resend network failure: {exc}") from exc
+                if resp.status_code >= 500:
+                    raise ProviderTransientError(f"Resend upstream {resp.status_code}")
+                return resp
+
+        try:
+            resp = await call_async_with_breaker(email_provider_breaker, _send_resend)
+        except (pybreaker.CircuitBreakerError, ProviderTransientError) as exc:
+            log.warning("email_provider_circuit_blocked", provider="resend", error=str(exc))
             return False
+
+        if resp.status_code in (200, 201, 202):
+            try:
+                sender_cfg.last_provider_message_id = resp.json().get("id")
+            except Exception as exc:
+                log.debug("provider_message_id_parse_skipped", provider=sender_cfg.provider, error=str(exc))
+            return True
+        return False
 
     return False
 

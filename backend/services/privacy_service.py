@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, cast
 
 import structlog
 from fastapi import HTTPException, status
+from rapidfuzz import fuzz
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +50,20 @@ from db.models import (
 from services.resume_parser import ResumeParserService
 
 log = structlog.get_logger(__name__)
+
+_LEGAL_SUFFIX_RE = re.compile(
+    r"\b(inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|gmbh|plc|lp|llp)\b\.?",
+    re.IGNORECASE,
+)
+
+
+def _normalize_company_name(raw: Optional[str]) -> str:
+    """Normalize a company name by stripping legal suffixes and extra punctuation/whitespace."""
+    if not raw or not isinstance(raw, str):
+        return ""
+    cleaned = _LEGAL_SUFFIX_RE.sub(" ", raw.strip().lower())
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def normalize_domain(raw: Optional[str]) -> str:
@@ -118,7 +133,7 @@ def is_domain_or_company_blocked(
             if email_domain and email_domain.endswith("." + clean_item):
                 return True
 
-        # 4. Company name text matching (case-insensitive substring/equality)
+        # 4. Company name text matching (case-insensitive substring/equality + RapidFuzz typo tolerance)
         if clean_emp_name:
             if raw_item_lower == clean_emp_name:
                 return True
@@ -127,6 +142,19 @@ def is_domain_or_company_blocked(
                 return True
             if len(clean_emp_name) >= 3 and clean_emp_name in raw_item_lower:
                 return True
+
+            # 5. RapidFuzz normalized company-name similarity (catches typos / "Gogle Inc" vs "Google LLC")
+            norm_item = _normalize_company_name(item)
+            norm_emp = _normalize_company_name(employer_name)
+            if norm_item and norm_emp:
+                if norm_item == norm_emp:
+                    return True
+                if len(norm_item) >= 3 and norm_item in norm_emp:
+                    return True
+                if len(norm_emp) >= 3 and norm_emp in norm_item:
+                    return True
+                if min(len(norm_item), len(norm_emp)) >= 5 and fuzz.ratio(norm_item, norm_emp) >= 85.0:
+                    return True
 
     return False
 

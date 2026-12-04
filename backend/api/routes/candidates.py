@@ -24,7 +24,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +43,7 @@ from db.models import (
     UserRole,
     get_db,
 )
+from services.calendar_service import build_interview_ics, sanitize_ics_filename
 from services.privacy_service import (
     is_candidate_visible_to_recruiter,
     is_domain_or_company_blocked,
@@ -649,6 +650,7 @@ async def schedule_candidate_interview(
             "scheduled_interviews": interviews,
             "status": CandidateStatus.INTERVIEWING.value,
             "scoped_to_job_id": str(jc_obj.job_id),
+            "ics_download_url": f"/api/v1/candidates/{candidate.id}/interviews/ics?job_id={jc_obj.job_id}",
         }
 
     meta = dict(cast(Any, candidate.meta_data) or {})
@@ -666,7 +668,79 @@ async def schedule_candidate_interview(
     if jc_obj is not None:
         setattr(jc_obj, "status", CandidateStatus.INTERVIEWING)
     await db.commit()
-    return {"scheduled_interviews": interviews, "status": CandidateStatus.INTERVIEWING.value}
+    ics_url = f"/api/v1/candidates/{candidate.id}/interviews/ics"
+    if jc_obj is not None:
+        ics_url += f"?job_id={jc_obj.job_id}"
+    return {
+        "scheduled_interviews": interviews,
+        "status": CandidateStatus.INTERVIEWING.value,
+        "ics_download_url": ics_url,
+    }
+
+
+@router.get("/{candidate_id}/interviews/ics")
+async def download_candidate_interview_ics(
+    candidate_id: UUID,
+    job_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download an RFC 5545 .ics calendar invite for the candidate's latest scheduled interview."""
+    _require_recruiter_workspace_access(current_user)
+    candidate, jc_obj, is_b2c = await _resolve_accessible_candidate(
+        db, candidate_id, current_user, job_id=job_id, enforce_privacy=True
+    )
+
+    latest_date: Optional[str] = None
+    latest_time: str = "10:00 AM"
+    resolved_job_id: Optional[UUID] = jc_obj.job_id if jc_obj is not None else job_id
+
+    if is_b2c:
+        if current_user.tenant_id is not None:
+            interviews = await _load_tenant_scheduled_interviews(
+                db, candidate.id, current_user.tenant_id, job_id=resolved_job_id
+            )
+            if interviews:
+                latest_date = interviews[0].get("scheduled_date")
+                latest_time = interviews[0].get("scheduled_time") or "10:00 AM"
+    else:
+        meta = dict(cast(Any, candidate.meta_data) or {})
+        interviews = list(meta.get("scheduled_interviews") or [])
+        if interviews:
+            latest_date = interviews[0].get("scheduled_date")
+            latest_time = interviews[0].get("scheduled_time") or "10:00 AM"
+
+    if not latest_date:
+        raise HTTPException(status_code=404, detail="No scheduled interview found for this candidate")
+
+    job_title: Optional[str] = None
+    if resolved_job_id is not None and current_user.tenant_id is not None:
+        job_row = (
+            await db.execute(
+                select(Job).where(Job.id == resolved_job_id, Job.tenant_id == current_user.tenant_id)
+            )
+        ).scalar_one_or_none()
+        if job_row:
+            job_title = str(job_row.title)
+
+    _, tenant_name = await _resolve_recruiter_tenant_info(db, current_user)
+    cand_name = f"{candidate.first_name} {candidate.last_name}".strip() or "Candidate"
+    ics_bytes = build_interview_ics(
+        candidate_name=cand_name,
+        candidate_email=str(candidate.email or ""),
+        scheduled_date=latest_date,
+        scheduled_time=latest_time,
+        organizer_email=str(current_user.email or "recruiting@dvttalent.com"),
+        organizer_name=str(getattr(current_user, "full_name", None) or tenant_name or "DVT Talent AI"),
+        job_title=job_title,
+        company_name=tenant_name,
+    )
+    filename = sanitize_ics_filename(cand_name)
+    return Response(
+        content=ics_bytes,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/{candidate_id}/resume")
