@@ -56,16 +56,16 @@ function SwarmCommandCenterContent() {
     const pollCountRef = useRef(0);
     const [logs, setLogs] = useState<string[]>([
         "AI agent pipeline connected via real-time WebSocket.",
-        "System state: 7 AI Recruiting Agents ready and standing by."
+        "System state: Lean Copilot defaults active (Talent Sourcing + Fit Critic). Toggle additional agents as needed."
     ]);
 
     const [agents, setAgents] = useState<SwarmAgent[]>([
-        { id: "discovery", name: "Requisition Analyzer", role: "Job Requirements & Constraints", icon: Search, status: "idle", enabled: true, color: "indigo" },
+        { id: "discovery", name: "Requisition Analyzer", role: "Job Requirements & Constraints", icon: Search, status: "idle", enabled: false, color: "indigo" },
         { id: "sourcing", name: "Talent Sourcing", role: "Candidate Sourcing & ATS Match", icon: Brain, status: "idle", enabled: true, color: "purple" },
-        { id: "screening", name: "Screening", role: "Resume & Bias Screening", icon: Activity, status: "idle", enabled: true, color: "amber" },
+        { id: "screening", name: "Screening", role: "Resume & Bias Screening", icon: Activity, status: "idle", enabled: false, color: "amber" },
         { id: "critic", name: "Fit Critic", role: "Profile Fit Evaluation", icon: ShieldCheck, status: "idle", enabled: true, color: "rose" },
-        { id: "outreach", name: "Outreach Dispatcher", role: "Email Outreach Sequences", icon: Mail, status: "idle", enabled: true, color: "emerald" },
-        { id: "analytics", name: "Analytics", role: "Recruiting Funnel Telemetry", icon: BarChart3, status: "idle", enabled: true, color: "cyan" },
+        { id: "outreach", name: "Outreach Dispatcher", role: "Email Outreach Sequences", icon: Mail, status: "idle", enabled: false, color: "emerald" },
+        { id: "analytics", name: "Analytics", role: "Recruiting Funnel Telemetry", icon: BarChart3, status: "idle", enabled: false, color: "cyan" },
     ]);
 
     const { subscribe } = useWebSocket();
@@ -131,6 +131,10 @@ function SwarmCommandCenterContent() {
     };
 
     const toggleAgentEnabled = (id: string) => {
+        if (id === "sourcing") {
+            toast.info("Talent Sourcing is the core required stage and stays enabled.");
+            return;
+        }
         setAgents(prev => prev.map(a => {
             if (a.id === id) {
                 const nextState = !a.enabled;
@@ -139,6 +143,16 @@ function SwarmCommandCenterContent() {
             }
             return a;
         }));
+    };
+
+    const applyAgentPreset = (preset: "lean" | "full") => {
+        const leanIds = new Set(["sourcing", "critic"]);
+        setAgents(prev => prev.map(a => ({ ...a, enabled: preset === "full" ? true : leanIds.has(a.id) })));
+        toast.info(
+            preset === "lean"
+                ? "Switched to Recommended Lean mode (Talent Sourcing + Fit Critic)."
+                : "Enabled Full Swarm (all 6 AI recruiting agents)."
+        );
     };
 
     const applyPresetTemplate = (preset: typeof PRESET_TEMPLATES[0]) => {
@@ -295,7 +309,7 @@ function SwarmCommandCenterContent() {
                         </Badge>
                         <span className="text-[10px] font-bold text-slate-400 font-semibold flex items-center gap-2">
                             <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none" />
-                            Active Automation Pipeline ({enabledCount}/7 Agents Enabled)
+                            Active Automation Pipeline ({enabledCount}/{agents.length} Agents Enabled)
                         </span>
                     </div>
 
@@ -376,14 +390,33 @@ function SwarmCommandCenterContent() {
 
             {/* Agent Swarm Node Status Fabric with Toggle Controls */}
             <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-xl font-black uppercase tracking-tight text-foreground flex items-center gap-2 break-words">
-                        <Cpu className="w-5 h-5 text-blue-500" /> Active AI Recruiting Agents ({enabledCount}/7 Enabled)
+                        <Cpu className="w-5 h-5 text-blue-500" /> Active AI Recruiting Agents ({enabledCount}/{agents.length} Enabled)
                     </h2>
-                    <span className="text-xs font-bold text-muted-foreground">Click agent card to toggle step on / off</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={enabledCount === 2 ? "primary" : "outline"}
+                            onClick={() => applyAgentPreset("lean")}
+                            className="text-xs font-bold rounded-xl"
+                        >
+                            Recommended Lean (2)
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={enabledCount === agents.length ? "primary" : "outline"}
+                            onClick={() => applyAgentPreset("full")}
+                            className="text-xs font-bold rounded-xl"
+                        >
+                            Full Swarm (All 6)
+                        </Button>
+                    </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                     {agents.map((agent, i) => (
                         <motion.div
                             key={agent.id}
@@ -637,7 +670,7 @@ function SwarmCommandCenterContent() {
                                         className="flex gap-3 border-l-2 border-border pl-3 py-1 hover:border-blue-500 transition-colors"
                                     >
                                         <div className="space-y-1">
-                                            <span className="text-muted-foreground block text-[8px]">[{new Date().toLocaleTimeString()}]</span>
+                                            <span suppressHydrationWarning className="text-muted-foreground block text-[8px]">[{new Date().toLocaleTimeString()}]</span>
                                             <span className={cn(
                                                 "font-bold leading-relaxed",
                                                 log.startsWith("> ") ? "text-foreground" : "text-blue-500"
