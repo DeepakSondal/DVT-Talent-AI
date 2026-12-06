@@ -44,6 +44,7 @@ from db.models import (
     get_db,
 )
 from services.calendar_service import build_interview_ics, sanitize_ics_filename
+from services.pdf_report_service import build_candidate_dossier_pdf, sanitize_pdf_filename
 from services.privacy_service import (
     is_candidate_visible_to_recruiter,
     is_domain_or_company_blocked,
@@ -739,6 +740,77 @@ async def download_candidate_interview_ics(
     return Response(
         content=ics_bytes,
         media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{candidate_id}/dossier/pdf")
+async def download_candidate_dossier_pdf(
+    candidate_id: UUID,
+    job_id: Optional[UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download a branded Hiring-Manager Candidate Dossier PDF strictly within tenant isolation."""
+    _require_recruiter_workspace_access(current_user)
+    candidate, jc_obj, is_b2c = await _resolve_accessible_candidate(
+        db, candidate_id, current_user, job_id=job_id, enforce_privacy=True
+    )
+
+    resolved_job_id: Optional[UUID] = jc_obj.job_id if jc_obj is not None else job_id
+    job_title: Optional[str] = None
+    if resolved_job_id is not None and current_user.tenant_id is not None:
+        job_row = (
+            await db.execute(
+                select(Job).where(Job.id == resolved_job_id, Job.tenant_id == current_user.tenant_id)
+            )
+        ).scalar_one_or_none()
+        if job_row:
+            job_title = str(job_row.title)
+
+    notes: List[str] = []
+    interviews: List[Dict[str, str]] = []
+    if is_b2c and jc_obj is not None:
+        notes = _extract_job_candidate_notes_meta(jc_obj).get("notes", [])
+        if current_user.tenant_id is not None:
+            interviews = await _load_tenant_scheduled_interviews(
+                db, candidate.id, current_user.tenant_id, job_id=jc_obj.job_id
+            )
+        effective_score = jc_obj.match_score if jc_obj.match_score is not None else candidate.score
+        raw_stage = jc_obj.status or candidate.status
+        effective_stage = raw_stage.value if raw_stage is not None and hasattr(raw_stage, "value") else str(raw_stage or "sourced")
+    else:
+        meta = dict(cast(Any, candidate.meta_data) or {})
+        notes = [str(n) for n in (meta.get("notes") or []) if n]
+        interviews = list(meta.get("scheduled_interviews") or [])
+        effective_score = candidate.score
+        effective_stage = candidate.status.value if hasattr(candidate.status, "value") else str(candidate.status)
+
+    _, tenant_name = await _resolve_recruiter_tenant_info(db, current_user)
+    cand_name = f"{candidate.first_name} {candidate.last_name}".strip() or "Candidate"
+    pdf_bytes = build_candidate_dossier_pdf(
+        tenant_name=tenant_name or "Workspace",
+        candidate_data={
+            "first_name": candidate.first_name,
+            "last_name": candidate.last_name,
+            "email": candidate.email,
+            "title": candidate.title,
+            "current_company": candidate.current_company,
+            "location": candidate.location,
+            "experience_years": candidate.experience_years,
+            "score": effective_score,
+            "status": effective_stage,
+            "ai_summary": candidate.ai_summary,
+            "skills": list(cast(Any, candidate.skills) or []),
+        },
+        notes=notes,
+        interviews=interviews,
+        job_title=job_title,
+    )
+    filename = sanitize_pdf_filename("candidate_dossier", cand_name)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

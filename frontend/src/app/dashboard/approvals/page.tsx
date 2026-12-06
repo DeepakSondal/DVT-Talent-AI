@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, Suspense } from "react";
+import dynamic from "next/dynamic";
+import { useHotkeys } from "react-hotkeys-hook";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -16,6 +18,18 @@ import { Badge } from "@/components/ui/Badge";
 import { toast } from "sonner";
 import { complianceApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const DynamicRichTextEditor = dynamic(
+    () => import("@/components/shared/RichTextEditor").then((mod) => mod.RichTextEditor),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="min-h-[140px] rounded-xl border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                Loading rich draft editor...
+            </div>
+        ),
+    }
+);
 
 interface PendingApprovalItem {
     id: string;
@@ -48,6 +62,7 @@ function ApprovalsWorkspaceContent() {
     const [calibrationNote, setCalibrationNote] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
     const [draftEdits, setDraftEdits] = useState<Record<string, { subject: string; body: string }>>({});
+    const [selectedIndex, setSelectedIndex] = useState<number>(0);
 
     const queryKey = ["compliance", "ledger", jobIdFilter];
 
@@ -207,6 +222,47 @@ function ApprovalsWorkspaceContent() {
     };
 
     const pendingCount = items.filter(i => i.status === "PENDING").length;
+    const safeSelectedIndex = items.length > 0 ? Math.min(selectedIndex, items.length - 1) : 0;
+    const activeItem = items[safeSelectedIndex] || null;
+
+    // Single-key recruiter triage hotkeys (auto-disabled inside inputs/textareas/Tiptap)
+    const hotkeyOpts = { enableOnFormTags: false, enableOnContentEditable: false };
+    useHotkeys("j", (e) => {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setSelectedIndex((prev) => Math.min(items.length - 1, prev + 1));
+    }, hotkeyOpts, [items.length]);
+
+    useHotkeys("k", (e) => {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setSelectedIndex((prev) => Math.max(0, prev - 1));
+    }, hotkeyOpts, [items.length]);
+
+    useHotkeys("a", (e) => {
+        if (!activeItem || overrideMutation.isPending) return;
+        const isOutreach = activeItem.action_type === "outreach_approval";
+        const approveBlocked = activeItem.pii_erased || (isOutreach && !activeItem.has_verified_email);
+        const canAct = activeItem.status === "PENDING" || (isOutreach && activeItem.email_dispatch_status === "failed");
+        if (!canAct || approveBlocked) return;
+        e.preventDefault();
+        handleOverride(activeItem, "APPROVED");
+    }, hotkeyOpts, [activeItem, overrideMutation.isPending, draftEdits]);
+
+    useHotkeys("r", (e) => {
+        if (!activeItem || overrideMutation.isPending) return;
+        const isOutreach = activeItem.action_type === "outreach_approval";
+        const canAct = activeItem.status === "PENDING" || (isOutreach && activeItem.email_dispatch_status === "failed");
+        if (!canAct) return;
+        e.preventDefault();
+        handleOverride(activeItem, "REJECTED");
+    }, hotkeyOpts, [activeItem, overrideMutation.isPending]);
+
+    useHotkeys("e", (e) => {
+        if (!activeItem || activeItem.pii_erased || activeItem.action_type !== "outreach_approval") return;
+        e.preventDefault();
+        startEditingDraft(activeItem);
+    }, hotkeyOpts, [activeItem, editingId]);
 
     return (
         <div className="space-y-10 pb-20 max-w-7xl mx-auto px-4 md:px-0">
@@ -267,9 +323,20 @@ function ApprovalsWorkspaceContent() {
                         <UserCheck className="w-5 h-5 text-blue-500" />
                         Decision & Outreach Approval Queue ({items.length})
                     </h2>
-                    <Badge variant="outline" className="text-[10px] font-bold bg-muted">
-                        {jobIdFilter ? "Filtered to Selected Requisition" : "All Workspace Decisions"}
-                    </Badge>
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <div
+                            data-testid="approvals-hotkey-bar"
+                            className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-xl border border-border bg-muted/40 text-[11px] text-muted-foreground"
+                        >
+                            <span><kbd className="font-mono bg-background border border-border px-1 rounded">J</kbd>/<kbd className="font-mono bg-background border border-border px-1 rounded">K</kbd> Navigate</span>
+                            <span><kbd className="font-mono bg-background border border-border px-1 rounded">A</kbd> Approve</span>
+                            <span><kbd className="font-mono bg-background border border-border px-1 rounded">R</kbd> Reject</span>
+                            <span><kbd className="font-mono bg-background border border-border px-1 rounded">E</kbd> Edit</span>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] font-bold bg-muted">
+                            {jobIdFilter ? "Filtered to Selected Requisition" : "All Workspace Decisions"}
+                        </Badge>
+                    </div>
                 </div>
 
                 {loading ? (
@@ -288,9 +355,10 @@ function ApprovalsWorkspaceContent() {
                 ) : (
                     <div className="grid grid-cols-1 gap-6">
                         <AnimatePresence>
-                            {items.map((item) => {
+                            {items.map((item, idx) => {
                                 const isOutreach = item.action_type === "outreach_approval";
                                 const approveBlocked = item.pii_erased || (isOutreach && !item.has_verified_email);
+                                const isFocusedCard = idx === safeSelectedIndex;
 
                                 return (
                                     <motion.div
@@ -298,13 +366,19 @@ function ApprovalsWorkspaceContent() {
                                         initial={{ opacity: 0, y: 15 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, scale: 0.95 }}
+                                        onClick={() => setSelectedIndex(idx)}
                                     >
-                                        <Card className={cn(
-                                            "p-8 rounded-[2.5rem] border transition-colors duration-150 shadow-xl relative overflow-hidden space-y-6",
-                                            item.status === "APPROVED" ? "border-emerald-500/30 bg-emerald-500/[0.02]" :
-                                            item.status === "REJECTED" ? "border-rose-500/30 bg-rose-500/[0.02]" :
-                                            "border-border bg-card hover:border-blue-500/30"
-                                        )}>
+                                        <Card
+                                            data-testid={`approval-card-${idx}`}
+                                            data-active={isFocusedCard ? "true" : "false"}
+                                            className={cn(
+                                                "p-8 rounded-[2.5rem] border transition-colors duration-150 shadow-xl relative overflow-hidden space-y-6",
+                                                isFocusedCard && "ring-2 ring-primary/60",
+                                                item.status === "APPROVED" ? "border-emerald-500/30 bg-emerald-500/[0.02]" :
+                                                item.status === "REJECTED" ? "border-rose-500/30 bg-rose-500/[0.02]" :
+                                                "border-border bg-card hover:border-blue-500/30"
+                                            )}
+                                        >
                                             <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-border">
                                                 <div className="space-y-2">
                                                     <div className="flex flex-wrap items-center gap-2.5">
@@ -451,21 +525,21 @@ function ApprovalsWorkspaceContent() {
                                                                 placeholder="Email subject..."
                                                                 className="w-full bg-background border border-border rounded-xl px-3.5 py-2 text-xs font-semibold text-foreground focus:ring-2 focus:ring-emerald-500 outline-none"
                                                             />
-                                                            <textarea
-                                                                aria-label="Edit outreach body"
-                                                                rows={5}
+                                                            <DynamicRichTextEditor
+                                                                ariaLabel="Edit outreach body"
                                                                 value={draftEdits[item.id]?.body ?? item.draft_body ?? ""}
-                                                                onChange={(e) =>
+                                                                onChange={(nextBody) =>
                                                                     setDraftEdits(prev => ({
                                                                         ...prev,
                                                                         [item.id]: {
                                                                             subject: prev[item.id]?.subject ?? item.draft_subject ?? "",
-                                                                            body: e.target.value,
+                                                                            body: nextBody,
                                                                         },
                                                                     }))
                                                                 }
-                                                                placeholder="Email body..."
-                                                                className="w-full bg-background border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground leading-relaxed focus:ring-2 focus:ring-emerald-500 outline-none"
+                                                                variables={["first_name", "company", "job_title"]}
+                                                                placeholder="Write or refine personalized outreach message..."
+                                                                minHeightClass="min-h-[140px]"
                                                             />
                                                         </div>
                                                     ) : (

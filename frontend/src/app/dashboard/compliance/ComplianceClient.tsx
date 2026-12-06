@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { 
   ShieldCheck, AlertTriangle, FileText, CheckCircle2, 
@@ -11,6 +12,18 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { toast } from "sonner";
 import api from "@/lib/api";
+
+const DynamicAdverseImpactChart = dynamic(
+  () => import("@/components/compliance/AdverseImpactChart").then((mod) => mod.AdverseImpactChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-60 rounded-xl border border-border/60 bg-muted/20 flex items-center justify-center text-xs text-muted-foreground">
+        Loading EEOC adverse impact visualization...
+      </div>
+    ),
+  }
+);
 
 interface PolicyPack {
   name: string;
@@ -45,6 +58,28 @@ export interface ComplianceInitialData {
 
 export function ComplianceClient({ initialData = null }: { initialData?: ComplianceInitialData | null }) {
   const queryClient = useQueryClient();
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadBiasAuditPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const response = await api.get("/compliance/adverse-impact/pdf", { responseType: "blob" });
+      const blob = new Blob([response.data], { type: "application/pdf" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Bias_Audit_Certificate_${new Date().toISOString().split("T")[0]}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      toast.success("Bias Audit Compliance Certificate (PDF) downloaded");
+    } catch {
+      toast.error("Failed to export Bias Audit PDF");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const { data, isLoading: loading, refetch } = useQuery<ComplianceInitialData>({
     queryKey: ["compliance", "center-overview"],
@@ -132,6 +167,17 @@ export function ComplianceClient({ initialData = null }: { initialData?: Complia
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadBiasAuditPdf}
+            disabled={downloadingPdf}
+            className="gap-2"
+            data-testid="download-bias-audit-pdf-btn"
+          >
+            <FileText className="w-4 h-4" />
+            {downloadingPdf ? "Generating PDF..." : "Bias Audit PDF"}
+          </Button>
           <Button variant="primary" size="sm" onClick={handleExportCsv} className="gap-2">
             <Download className="w-4 h-4" />
             Export Audit Ledger (CSV)
@@ -177,6 +223,9 @@ export function ComplianceClient({ initialData = null }: { initialData?: Complia
             )}
           </CardHeader>
           <CardContent className="space-y-4">
+            {Array.isArray(adverseImpact?.groups) && adverseImpact.groups.length > 0 && (
+              <DynamicAdverseImpactChart groups={adverseImpact.groups} />
+            )}
             {adverseImpact?.groups?.map((grp: any, idx: number) => (
               <div key={idx} className="p-4 rounded-xl bg-muted/40 border border-border/40 space-y-2">
                 <div className="flex items-center justify-between">

@@ -54,6 +54,22 @@ export const candidatesService = {
     window.URL.revokeObjectURL(url);
   },
 
+  downloadDossierPdf: async (id: string, jobId?: string): Promise<void> => {
+    const response = await http.get(`/candidates/${id}/dossier/pdf`, {
+      params: jobId ? { job_id: jobId } : undefined,
+      responseType: "blob",
+    });
+    const blob = new Blob([response.data], { type: "application/pdf" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `candidate_dossier_${id}.pdf`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  },
+
   fetchResumeBlob: async (id: string): Promise<{ blob: Blob; contentType: string }> => {
     const response = await http.get(`/candidates/${id}/resume/download`, {
       responseType: "blob",

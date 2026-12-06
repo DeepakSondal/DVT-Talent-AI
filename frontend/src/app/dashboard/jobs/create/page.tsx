@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { 
   Briefcase, ArrowLeft, Save, Globe, 
@@ -18,6 +19,18 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { toast } from "sonner";
 import { FormErrorSummary, type FormErrorItem } from "@/components/ui/FormErrorSummary";
+
+const DynamicRichTextEditor = dynamic(
+  () => import("@/components/shared/RichTextEditor").then((mod) => mod.RichTextEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-[150px] rounded-xl border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+        Loading job description editor...
+      </div>
+    ),
+  }
+);
 
 const springPreset = { type: "spring" as const, stiffness: 400, damping: 30 };
 
@@ -339,13 +352,12 @@ export default function CreateJobPage() {
               <label className="text-xs font-semibold text-foreground" htmlFor="job-description">
                 Overview &amp; Mission
               </label>
-              <textarea
-                id="job-description"
-                rows={5}
+              <DynamicRichTextEditor
+                ariaLabel="Overview and Mission"
+                value={formData.description || ""}
+                onChange={(nextDesc) => setFormData((prev) => ({ ...prev, description: nextDesc }))}
                 placeholder="Describe the company mission, team context, and core responsibilities for this opening..."
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                className="w-full p-3.5 rounded-xl border border-border bg-muted/40 text-sm text-foreground focus:border-primary focus:bg-background transition-colors leading-relaxed"
+                minHeightClass="min-h-[150px]"
               />
             </div>
 
