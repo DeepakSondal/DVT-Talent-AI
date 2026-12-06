@@ -12,13 +12,13 @@ celery>=5.4.0
 
 httpx>=0.28.1
 openai>=1.60.0
-pydantic-ai-slim[openai,anthropic,groq,logfire]==2.71.0
+pydantic-ai-slim[openai,anthropic,groq,logfire]==2.78.0
 logfire[fastapi]>=5.4.0
 
 # Auth — kept pinned for security stability
 python-jose[cryptography]>=3.5.0
-passlib[bcrypt]==1.7.4
-bcrypt==5.0.0
+passlib[bcrypt]==1.9.6
+bcrypt==5.1.0
 python-multipart>=0.0.32
 authlib>=1.9.1
 itsdangerous>=2.2.0
@@ -43,10 +43,10 @@ pgvector>=0.2.0
 python-docx>=1.1.0
 pypdf>=6.21.4
 python-dateutil>=2.9.0
-rapidfuzz>=3.10.0
-icalendar>=6.1.0
-pybreaker>=1.2.0
-fpdf2>=2.8.0
+rapidfuzz>=3.14.7
+icalendar>=7.3.2
+pybreaker>=1.4.1
+fpdf2>=2.9.0
 
 # Observability
 sentry-sdk[fastapi]>=2.20.0
@@ -57,8 +57,8 @@ opentelemetry-exporter-otlp>=1.45.2
 pytest>=9.0.0
 pytest-asyncio>=1.4.1
 pytest-httpx>=0.36.0
-hypothesis>=6.112.0
-pydantic-evals==2.71.0
+hypothesis>=6.170.27
+pydantic-evals==2.78.0
 pyyaml>=6.0.2
 psutil>=5.9.0
 aiosqlite>=0.20.0
