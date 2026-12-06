@@ -1,179 +1,130 @@
 ---
-last_mapped_commit: ee9d6a24a777ec960b14cb11bf7c76de171b3e23
-last_mapped_at: 2026-10-18
+last_mapped_commit: 0c89f8e4147a4692596276c2bb3e00eaa24c35f9
+last_mapped_at: 2026-12-07
 ---
 # Codebase Structure
 
-**Analysis Date:** 2026-10-18
+**Analysis Date:** 2026-12-07
 
 ## Directory Layout
 
 ```
 dvt-talent-ai/
-├── backend/                      # FastAPI application, Pydantic AI agents & database
-│   ├── agents/                   # Autonomous AI swarm agents & tools
-│   │   ├── tools/                # Playwright, resume, job, and search tools
-│   │   ├── orchestrator.py       # Multi-agent coordination DAG
-│   │   ├── jd_agent.py           # Job requirement extraction & bias checks
-│   │   ├── candidate_sourcing.py # Candidate discovery & privacy filters
-│   │   ├── screening_agent.py    # Rubric scoring & qualification match
-│   │   ├── critic_agent.py       # EEOC compliance & decision ledger
-│   │   ├── outreach_agent.py     # Email sequence drafting
-│   │   └── swarm_memory.py       # Redis shared state
-│   ├── alembic/                  # Database migration scripts
+├── AGENTS.md                     # Canonical agent workspace map, commands & invariants
+├── ARCHITECTURE.md               # System architecture topology & auth boundaries
+├── README.md                     # Project overview and quickstart instructions
+├── backend/                      # FastAPI application, Pydantic-AI agents & database
+│   ├── agents/                   # Autonomous AI swarm agents (Pydantic-AI)
+│   │   ├── orchestrator.py       # Multi-agent coordination & HITL flow
+│   │   ├── pydantic_config.py    # Model routing, guardrails & AgentDeps
+│   │   ├── discovery_pydantic.py # Job/lead discovery & requirement extraction
+│   │   ├── sourcing_pydantic.py  # Candidate discovery & privacy filters
+│   │   ├── screening_pydantic.py # Rubric scoring & qualification match
+│   │   ├── critic_pydantic.py    # EEOC compliance & decision audit checks
+│   │   ├── outreach_pydantic.py  # Personalized email sequence drafting
+│   │   ├── analytics_pydantic.py # Pipeline analytics & insights
+│   │   ├── swarm_memory.py       # Redis shared semantic state
+│   │   └── tools/                # Agent tool helpers
 │   ├── api/                      # REST API routing and middleware
 │   │   ├── middleware/           # Tenant scoping, audit logging, rate limiting
 │   │   └── routes/               # Modular route controllers (/api/v1/*)
-│   ├── db/                       # SQLAlchemy models, sessions, and vector store
-│   │   ├── models.py             # 24 relational database models
+│   ├── db/                       # SQLAlchemy models, async sessions, pgvector store
+│   │   ├── models.py             # Relational ORM models (PostgreSQL + pgvector)
 │   │   ├── session.py            # Async engine and connection pooling
-│   │   └── vector_store.py       # ChromaDB / Pinecone adapter
-│   ├── integrations/             # External service adapters (Greenhouse, CEIPAL)
-│   ├── services/                 # Domain business services (email, billing, sanitizer)
-│   ├── tests/                    # Backend Pytest automated tests
-│   ├── workers/                  # Celery background workers and tasks
+│   │   └── vector_store.py       # FastEmbed + PostgreSQL pgvector hybrid search
+│   ├── integrations/             # External ATS & provider adapters
+│   ├── loadtests/                # Load testing scripts
+│   ├── migrations/               # Alembic database migration scripts
+│   ├── scripts/                  # Seed, migration & maintenance scripts
+│   ├── services/                 # Business services (email, billing, PII sanitizer, R2/local storage, PDF reports)
+│   ├── tests/                    # Backend Pytest automated test suite
+│   ├── workers/                  # Celery background workers and scheduled tasks
 │   ├── config.py                 # Centralized Pydantic application settings
-│   ├── main.py                   # ASGI application entry point
+│   ├── main.py                   # FastAPI ASGI entry point
 │   ├── pytest.ini                # Pytest configuration
 │   ├── requirements.txt          # Python dependency specifications
 │   └── ruff.toml                 # Python linter and formatter rules
-├── frontend/                     # Next.js 14 App Router client
+├── frontend/                     # Next.js 16 App Router client (Cloudflare Workers via OpenNext)
+│   ├── AGENTS.md                 # Next.js version-specific agent note
 │   ├── src/
-│   │   ├── app/                  # Route definitions, layouts, and pages
-│   │   │   ├── (auth)/auth/      # Login and registration (dual-persona)
-│   │   │   ├── dashboard/        # Recruiter workspace routes
-│   │   │   ├── portal/           # Candidate Career-Ops portal routes
+│   │   ├── app/                  # Route definitions, layouts, and API proxy
+│   │   │   ├── api/              # Manual OAuth-safe /api/v1 proxy & webhooks
+│   │   │   ├── auth/             # Login, registration, OAuth callback, password reset
+│   │   │   ├── dashboard/        # B2B Recruiter workspace routes
+│   │   │   ├── invite/           # Team invitation acceptance
+│   │   │   ├── portal/           # B2C Candidate Career-Ops portal routes
+│   │   │   ├── privacy/          # Privacy policy
+│   │   │   ├── terms/            # Terms of service
+│   │   │   ├── unsubscribe/      # Email unsubscribe flow
+│   │   │   ├── base.css          # Layered base CSS resets (@layer base)
+│   │   │   ├── globals.css       # Tailwind v4 entrypoint & theme tokens
 │   │   │   ├── layout.tsx        # Root HTML layout and providers
-│   │   │   └── page.tsx          # Landing page
-│   │   ├── components/           # Reusable UI components and Copilot widgets
-│   │   │   ├── copilot/          # Copilot stepper and modal components
-│   │   │   ├── dashboard/        # Dashboard cards, metric stats, and tables
-│   │   │   ├── portal/           # Candidate portal cards and flashcard decks
+│   │   │   └── page.tsx          # Dual-persona landing page
+│   │   ├── components/           # Feature & UI components
+│   │   │   ├── candidates/       # Kanban board, dropzone, candidate cards
+│   │   │   ├── compliance/       # EEOC & audit ledger visualizations
+│   │   │   ├── dashboard/        # Dashboard widgets, metrics & tables
+│   │   │   ├── layout/           # App shell, sidebar & navigation
+│   │   │   ├── onboarding/       # Guided setup flows
+│   │   │   ├── settings/         # Workspace & integration settings
+│   │   │   ├── shared/           # Shared editors & reusable widgets
 │   │   │   └── ui/               # Radix UI design primitives
-│   │   ├── lib/                  # Utilities, API client facade, and store
-│   │   ├── providers/            # React Query, Theme, and Auth providers
+│   │   ├── lib/                  # Utilities, API client facade & helpers
+│   │   ├── providers/            # React Query, Theme & WebSocket providers
 │   │   ├── services/             # Domain HTTP client services
 │   │   └── types/                # TypeScript interface declarations
-│   ├── tests/                    # Playwright E2E and component test specs
+│   ├── tests/                    # Playwright E2E test specs
 │   ├── package.json              # Frontend npm dependencies and scripts
 │   ├── tailwind.config.js        # Tailwind CSS configuration and theme tokens
-│   └── tsconfig.json             # TypeScript compiler configuration
-├── docs/                         # System architecture, API docs, and guides
+│   └── tsconfig.json             # TypeScript compiler options with @/* aliases
+├── docs/                         # Living architecture, API, DB & deployment docs
+│   └── reports/                  # Archived point-in-time QA, audit, load & pentest reports
 ├── docker/                       # Docker initialization scripts and Dockerfiles
-├── docker-compose.yml            # Local development cluster
+├── .planning/                    # GSD project maps, graphs & phase plans
+├── docker-compose.yml            # Local / staging development cluster
 ├── docker-compose.prod.yml       # Hardened production stack
-├── Caddyfile                     # Production reverse proxy and automated TLS config
-└── README.md                     # Project overview and quickstart instructions
+└── Caddyfile                     # Production reverse proxy and automated TLS config
 ```
 
 ## Directory Purposes
 
 **`backend/agents/`:**
-- Purpose: Hosts autonomous AI agents implemented with Pydantic AI.
-- Contains: Agent definitions, system prompts, output models, and tool definitions.
-- Key files: `orchestrator.py`, `candidate_sourcing.py`, `screening_agent.py`, `critic_agent.py`.
+- Purpose: Hosts autonomous AI agents implemented with Pydantic-AI (`*_pydantic.py`).
+- Key files: `orchestrator.py`, `pydantic_config.py`, `discovery_pydantic.py`, `sourcing_pydantic.py`, `screening_pydantic.py`, `critic_pydantic.py`, `outreach_pydantic.py`, `analytics_pydantic.py`, `swarm_memory.py`.
 
 **`backend/api/routes/`:**
-- Purpose: HTTP REST API endpoint controllers grouped by domain.
-- Contains: Endpoint handlers for authentication, candidates, jobs, swarm execution, candidate portal, billing, and webhooks.
-- Key files: `backend/api/routes/candidate_portal.py`, `backend/api/routes/candidates.py`, `backend/api/routes/jobs.py`.
+- Purpose: HTTP REST API endpoint controllers grouped by domain (`/api/v1/*`).
+- Key files: `candidate_portal.py`, `candidates.py`, `compliance.py`, `jobs.py`, `auth.py`, `billing.py`.
 
-**`backend/db/`:**
-- Purpose: Relational database persistence and vector storage.
-- Contains: SQLAlchemy ORM models, session life-cycle management, and vector storage clients.
-- Key files: `backend/db/models.py`, `backend/db/vector_store.py`.
+**`backend/db/` & `backend/migrations/`:**
+- Purpose: Async SQLAlchemy ORM models (`models.py`), connection pooling (`session.py`), FastEmbed + PostgreSQL `pgvector` hybrid search (`vector_store.py`), and Alembic migrations (`backend/migrations/`).
 
 **`backend/workers/`:**
-- Purpose: Distributed asynchronous task processing and scheduled automation.
-- Contains: Celery application configuration, task functions, and scheduler workers.
-- Key files: `backend/workers/celery_app.py`, `backend/workers/tasks.py`.
+- Purpose: Distributed asynchronous task processing via Celery (`celery_app.py`, `tasks.py`).
 
 **`frontend/src/app/dashboard/`:**
-- Purpose: B2B Recruiter and hiring manager SaaS workspace.
-- Contains: Pages for job requisitions, candidate pipeline, autonomous swarm control, copilot reviews, team management, and billing.
-- Key files: `frontend/src/app/dashboard/page.tsx`, `frontend/src/app/dashboard/candidates/page.tsx`, `frontend/src/app/dashboard/jobs/page.tsx`.
+- Purpose: B2B Recruiter and hiring manager SaaS workspace (jobs, candidates, approvals, compliance, outreach, screening, sourcing, swarm, monitoring, billing, team, settings).
 
 **`frontend/src/app/portal/`:**
-- Purpose: B2C Candidate Career-Ops portal for active job seekers.
-- Contains: Pages for verified job browsing, 5D fit score inspection, resume tailoring, and STAR behavioral interview practice.
-- Key files: `frontend/src/app/portal/page.tsx`, `frontend/src/app/portal/jobs/page.tsx`, `frontend/src/app/portal/interview-prep/page.tsx`.
+- Purpose: B2C Candidate Career-Ops portal (verified jobs, 5D fit scoring, applications, interview prep, profile).
 
-## Key File Locations
-
-**Entry Points:**
-- `backend/main.py`: Primary FastAPI application entry point.
-- `backend/workers/celery_app.py`: Background Celery worker entry point.
-- `frontend/src/app/page.tsx`: Web client landing page.
-- `frontend/src/app/dashboard/page.tsx`: Recruiter dashboard entry point.
-- `frontend/src/app/portal/page.tsx`: Candidate portal entry point.
-
-**Configuration:**
-- `backend/config.py`: Pydantic application settings.
-- `backend/ruff.toml`: Ruff Python linter configuration.
-- `frontend/next.config.js`: Next.js compiler and bundle settings.
-- `frontend/tailwind.config.js`: Tailwind design system theme definitions.
-- `frontend/tsconfig.json`: TypeScript compiler options with `@/*` aliases.
-
-**Core Logic:**
-- `backend/agents/orchestrator.py`: Multi-agent coordination DAG.
-- `backend/api/routes/candidate_portal.py`: 5D fit scoring & ghost job detection logic.
-- `backend/services/sanitizer_service.py`: GDPR PII masking and redaction.
-- `backend/services/security_service.py`: AES-256 field encryption for secrets.
-
-**Testing:**
-- `backend/tests/`: Pytest test suite (unit, integration, multi-agent, isolation).
-- `frontend/tests/`: Playwright end-to-end test specifications.
+**`docs/reports/`:**
+- Purpose: Historical point-in-time audit, E2E QA, load test, production readiness, and penetration test snapshots. Kept separate from living architecture docs.
 
 ## Naming Conventions
 
-**Files:**
-- Backend: `snake_case.py` (e.g., `candidate_portal.py`, `screening_agent.py`)
-- Frontend routes: `kebab-case/page.tsx` (e.g., `interview-prep/page.tsx`)
-- Frontend components: `PascalCase.tsx` (e.g., `CopilotActionModal.tsx`, `CandidateCard.tsx`)
-- Frontend services: `camelCase.service.ts` (e.g., `candidates.service.ts`)
-- TypeScript types: `camelCase.ts` or `kebab-case.ts` (e.g., `types/auth.ts`)
-
-**Directories:**
-- Backend packages: `snake_case/` (e.g., `backend/api/routes/`)
-- Frontend route segments: `kebab-case/` (e.g., `frontend/src/app/portal/interview-prep/`)
+- **Backend:** `snake_case.py` (`candidate_portal.py`, `screening_pydantic.py`)
+- **Frontend routes:** `kebab-case/page.tsx` (`interview-prep/page.tsx`)
+- **Frontend components:** `PascalCase.tsx` (`CandidateKanbanBoard.tsx`, `BulkResumeDropzone.tsx`)
+- **Frontend services:** `kebab-case.service.ts` (`candidate-portal.service.ts`, `candidates.service.ts`)
+- **TypeScript types:** `camelCase.ts` (`types/auth.ts`, `types/candidates.ts`)
 
 ## Where to Add New Code
 
-**New Recruiter Feature / Workflow:**
-- Backend endpoint: `backend/api/routes/{feature}.py`
-- Backend agent / service: `backend/agents/{feature}_agent.py` or `backend/services/{feature}_service.py`
-- Database schema changes: Update `backend/db/models.py` and generate migration with `alembic revision --autogenerate`
-- Frontend page: `frontend/src/app/dashboard/{feature}/page.tsx`
-- Frontend service: `frontend/src/services/{feature}.service.ts`
-- Tests: `backend/tests/api/test_{feature}.py`
-
-**New Candidate Portal Feature:**
-- Backend endpoint: Add to `backend/api/routes/candidate_portal.py`
-- Frontend page: `frontend/src/app/portal/{feature}/page.tsx`
-- Frontend components: `frontend/src/components/portal/`
-- Tests: `backend/tests/api/test_candidate_portal.py`
-
-**New Shared Utility / Helper:**
-- Backend: `backend/services/` or `backend/db/`
-- Frontend: `frontend/src/lib/` or `frontend/src/components/ui/`
-
-## Special Directories
-
-**`.planning/`:**
-- Purpose: Contains GSD framework project roadmap, requirements, and codebase maps.
-- Generated: Managed by GSD tools.
-- Committed: Yes.
-
-**`backend/alembic/versions/`:**
-- Purpose: Database migration version history.
-- Generated: Created by `alembic revision`.
-- Committed: Yes.
-
-**`backend/dvt_talent.db`:**
-- Purpose: Local SQLite development database.
-- Generated: Automatically created on backend startup.
-- Committed: Should be in `.gitignore` for production.
+- **New Recruiter Feature:** `backend/api/routes/{feature}.py`, `backend/services/{feature}_service.py`, `frontend/src/app/dashboard/{feature}/page.tsx`, `frontend/src/services/{feature}.service.ts`, `backend/tests/test_{feature}.py`.
+- **New Candidate Portal Feature:** `backend/api/routes/candidate_portal.py`, `frontend/src/app/portal/{feature}/page.tsx`, `backend/tests/test_candidate_portal.py`.
+- **Database Schema Changes:** Update `backend/db/models.py` and generate a reversible Alembic revision in `backend/migrations/versions/` with a tested `downgrade()`.
 
 ---
 
-*Structure analysis: 2026-10-18*
+*Structure analysis: 2026-12-07*

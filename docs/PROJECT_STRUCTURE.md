@@ -7,8 +7,8 @@
 
 ```
 dvt-talent-ai/
+├── AGENTS.md                   # Canonical agent workspace map, commands & invariants
 ├── ARCHITECTURE.md             # System architecture & module responsibilities
-├── ARCHITECTURE_AUDIT.md       # Engineering audit and remediation history
 ├── CHANGELOG.md                # System-wide version history and pivot notes
 ├── README.md                   # Project overview & quick start guide
 ├── SECURITY.md                 # Security, encryption & vulnerability disclosure
@@ -17,8 +17,8 @@ dvt-talent-ai/
 ├── docker-compose.prod.yml     # Production hardened container stack
 ├── docker-compose.monitoring.yml # Prometheus, Grafana & Loki monitoring
 ├── backend/                    # FastAPI backend service & Pydantic AI agents
-├── frontend/                   # Next.js 15 App Router web client (Recruiter + Candidate)
-└── docs/                       # Technical specifications, API reference & user guides
+├── frontend/                   # Next.js 16 App Router web client (Recruiter + Candidate)
+└── docs/                       # Technical specifications, API reference & archived reports (`docs/reports/`)
 ```
 
 ---

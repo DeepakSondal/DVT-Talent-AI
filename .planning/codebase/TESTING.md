@@ -143,7 +143,7 @@ async def test_jd_parser_mocked(mock_model):
 - FastAPI routes with DB operations, multi-tenant isolation barriers, Celery task invocation.
 
 **End-to-End (E2E) Functional Scenarios:**
-- Complete 26-step audit pipeline verified in `E2E_AUDIT_REPORT.md` (Recruiter onboarding, job posting, candidate 5D match, ghost job detection, and Copilot HITL review).
+- Complete 26-step audit pipeline verified in `docs/reports/E2E_AUDIT_REPORT.md` (Recruiter onboarding, job posting, candidate 5D match, ghost job detection, and Copilot HITL review).
 
 ---
 
