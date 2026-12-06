@@ -9,7 +9,7 @@ Usage:
 """
 import os
 
-from locust import HttpUser, between, task
+from locust import HttpUser, between, task  # pyrefly: ignore[missing-import]
 
 RECRUITER_TOKEN = os.getenv("LOADTEST_RECRUITER_TOKEN", "")
 CANDIDATE_TOKEN = os.getenv("LOADTEST_CANDIDATE_TOKEN", "")

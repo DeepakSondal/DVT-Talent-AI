@@ -137,12 +137,15 @@ async def test_tenant_cache_strict_isolation_and_invalidation():
     await tenant_cache_set_json(tid_a, "adverse_impact", {"tenant": "A", "compliant": True}, subkey="all", ttl_seconds=60)
     await tenant_cache_set_json(tid_b, "adverse_impact", {"tenant": "B", "compliant": False}, subkey="all", ttl_seconds=60)
 
-    assert (await tenant_cache_get_json(tid_a, "adverse_impact", "all"))["tenant"] == "A"
-    assert (await tenant_cache_get_json(tid_b, "adverse_impact", "all"))["tenant"] == "B"
+    val_a = await tenant_cache_get_json(tid_a, "adverse_impact", "all")
+    val_b = await tenant_cache_get_json(tid_b, "adverse_impact", "all")
+    assert isinstance(val_a, dict) and val_a["tenant"] == "A"
+    assert isinstance(val_b, dict) and val_b["tenant"] == "B"
 
     await tenant_cache_delete(tid_a, "adverse_impact", "all")
     assert await tenant_cache_get_json(tid_a, "adverse_impact", "all") is None
-    assert (await tenant_cache_get_json(tid_b, "adverse_impact", "all"))["tenant"] == "B"
+    val_b_after = await tenant_cache_get_json(tid_b, "adverse_impact", "all")
+    assert isinstance(val_b_after, dict) and val_b_after["tenant"] == "B"
     clear_in_memory_tenant_cache()
 
 
