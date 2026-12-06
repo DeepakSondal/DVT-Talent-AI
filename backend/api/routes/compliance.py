@@ -10,6 +10,7 @@ from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +22,14 @@ from db.models import (
     CandidateStatus,
     Job,
     JobCandidate,
+    Tenant,
     User,
     get_db,
 )
 from services.compliance_service import compliance_service
 from services.email_service import email_service
+from services.pdf_report_service import build_bias_audit_pdf, sanitize_pdf_filename
+from services.redis_service import tenant_cache_get_json, tenant_cache_set_json
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/compliance", tags=["Compliance & AI Governance"])
@@ -175,11 +179,54 @@ async def get_adverse_impact_report(
             job_id=effective_job_id,
         )
 
+    cache_subkey = f"{effective_job_id or 'all'}_{effective_min_sample}"
+    cached_report = await tenant_cache_get_json(str(tenant_id), "adverse_impact", cache_subkey)
+    if cached_report is not None:
+        return cached_report
+
     cohort = await _fetch_adverse_impact_cohort(db, tenant_id, effective_job_id)
-    return compliance_service.calculate_adverse_impact(
+    report = compliance_service.calculate_adverse_impact(
         cohort,
         min_sample_size=effective_min_sample,
         job_id=effective_job_id,
+    )
+    await tenant_cache_set_json(str(tenant_id), "adverse_impact", report, subkey=cache_subkey, ttl_seconds=60)
+    return report
+
+
+@router.get("/adverse-impact/pdf")
+async def download_adverse_impact_pdf(
+    job_id: Optional[UUID] = Query(None),
+    min_sample_size: int = Query(5, ge=1, le=1000),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export a branded NYC Local Law 144 / EEOC 4/5ths Bias Audit Compliance Certificate PDF."""
+    tenant_id = _require_compliance_access(current_user, write=False)
+    cohort = await _fetch_adverse_impact_cohort(db, tenant_id, job_id)
+    report = compliance_service.calculate_adverse_impact(
+        cohort,
+        min_sample_size=min_sample_size,
+        job_id=job_id,
+    )
+
+    tenant_row = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one_or_none()
+    tenant_name = str(tenant_row.name) if tenant_row and tenant_row.name else "Workspace"
+
+    job_title: Optional[str] = None
+    if job_id is not None:
+        job_row = (
+            await db.execute(select(Job).where(Job.id == job_id, Job.tenant_id == tenant_id))
+        ).scalar_one_or_none()
+        if job_row:
+            job_title = str(job_row.title)
+
+    pdf_bytes = build_bias_audit_pdf(tenant_name=tenant_name, report_data=report, job_title=job_title)
+    filename = sanitize_pdf_filename("bias_audit_certificate", job_title or tenant_name)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

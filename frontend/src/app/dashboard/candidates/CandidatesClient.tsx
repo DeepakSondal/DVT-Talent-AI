@@ -25,6 +25,7 @@ import { CandidateCardData } from "@/components/candidates/CandidateCard";
 import { CandidateKanbanBoard } from "@/components/candidates/CandidateKanbanBoard";
 import { CandidateDrawer } from "@/components/candidates/CandidateDrawer";
 import { CandidateTanstackTable } from "@/components/candidates/CandidateTanstackTable";
+import { BulkResumeDropzone } from "@/components/candidates/BulkResumeDropzone";
 
 
 
@@ -219,51 +220,56 @@ export function CandidatesClient({ initialCandidates = null }: { initialCandidat
         }
     };
 
-    // Resume Upload Handler
-    const handleFileUpload = async (files: FileList | null) => {
-        if (!files || files.length === 0) return;
-        const file = files[0];
-        
+    // Bulk Multi-File Resume Upload Handler (react-dropzone)
+    const handleBulkFilesUpload = async (
+        files: File[],
+        onProgress: (fileName: string, status: "uploading" | "done" | "error", error?: string) => void
+    ) => {
         setIsUploading(true);
-        const toastId = toast.loading(`Uploading and parsing ${file.name}...`, {
-            description: "Extracting skills, career experience, and contact data."
-        });
+        let importedCount = 0;
+        for (const file of files) {
+            onProgress(file.name, "uploading");
+            try {
+                const res = await candidatesApi.uploadNewResume(file);
+                const cand = res.candidate;
 
-        try {
-            const res = await candidatesApi.uploadNewResume(file);
-            const cand = res.candidate;
+                const newCandidate: CandidateCardData = {
+                    id: cand.id,
+                    first_name: cand.first_name,
+                    last_name: cand.last_name,
+                    email: cand.email,
+                    phone: cand.phone || "Not specified",
+                    title: cand.title || "Technical Specialist",
+                    company: cand.company || "Parsed From Resume",
+                    location: cand.location || "Remote",
+                    score: normalizeCandidateScore(cand.score, 88),
+                    skills: cand.skills || [],
+                    experience_years: cand.experience_years || 4,
+                    status: "sourced",
+                    source: "Resume Upload",
+                    linkedin_url: cand.linkedin_url,
+                    github_url: cand.github_url,
+                    ai_summary: cand.ai_summary || "Parsed from resume document.",
+                    created_at: new Date().toISOString().split("T")[0],
+                    resume_file_name: file.name,
+                };
 
-            const newCandidate: CandidateCardData = {
-                id: cand.id,
-                first_name: cand.first_name,
-                last_name: cand.last_name,
-                email: cand.email,
-                phone: cand.phone || "Not specified",
-                title: cand.title || "Technical Specialist",
-                company: cand.company || "Parsed From Resume",
-                location: cand.location || "Remote",
-                score: normalizeCandidateScore(cand.score, 88),
-                skills: cand.skills || [],
-                experience_years: cand.experience_years || 4,
-                status: "sourced",
-                source: "Resume Upload",
-                linkedin_url: cand.linkedin_url,
-                github_url: cand.github_url,
-                ai_summary: cand.ai_summary || "Parsed from resume document.",
-                created_at: new Date().toISOString().split("T")[0],
-                resume_file_name: file.name
-            };
-
-            setCandidates(prev => [newCandidate, ...prev]);
-            toast.success("Resume Parsed & Added to Pipeline!", { id: toastId });
-            setIsUploadOpen(false);
-        } catch (error: any) {
-            toast.error("Resume Upload Failed", {
-                id: toastId,
-                description: error.response?.data?.detail || "Could not parse document."
-            });
-        } finally {
-            setIsUploading(false);
+                setCandidates((prev) => [newCandidate, ...prev]);
+                onProgress(file.name, "done");
+                importedCount += 1;
+            } catch (error: any) {
+                onProgress(
+                    file.name,
+                    "error",
+                    error?.response?.data?.detail || "Could not parse document."
+                );
+            }
+        }
+        setIsUploading(false);
+        if (importedCount > 0) {
+            toast.success(`Imported ${importedCount} of ${files.length} resume(s) into pipeline!`);
+        } else if (files.length > 0) {
+            toast.error("Failed to parse uploaded resume(s).");
         }
     };
 
@@ -486,26 +492,18 @@ export function CandidatesClient({ initialCandidates = null }: { initialCandidat
                     >
                         <Card className="w-full max-w-lg p-6 bg-card border-border rounded-2xl shadow-2xl space-y-4">
                             <div className="flex items-center justify-between pb-3 border-b border-border">
-                                <h3 className="text-base font-bold text-foreground">Import Candidate Resume</h3>
-                                <Button variant="ghost" size="icon" onClick={() => setIsUploadOpen(false)}>
+                                <div>
+                                    <h3 className="text-base font-bold text-foreground">Bulk Import Candidate Resumes</h3>
+                                    <p className="text-[11px] text-muted-foreground">Upload one or multiple PDF/DOCX/TXT resumes simultaneously</p>
+                                </div>
+                                <Button variant="ghost" size="icon" onClick={() => setIsUploadOpen(false)} aria-label="Close upload modal">
                                     <X className="w-4 h-4" />
                                 </Button>
                             </div>
-                            <div 
-                                onClick={() => fileInputRef.current?.click()}
-                                className="p-8 border-2 border-dashed border-border hover:border-primary/50 rounded-xl flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
-                            >
-                                <Upload className="w-8 h-8 text-muted-foreground mb-2" />
-                                <p className="text-xs font-semibold text-foreground">Click to upload or drag &amp; drop</p>
-                                <p className="text-[10px] text-muted-foreground mt-0.5">PDF, DOCX, or TXT up to 10MB</p>
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept=".pdf,.docx,.doc,.txt"
-                                    className="hidden"
-                                    onChange={(e) => handleFileUpload(e.target.files)}
-                                />
-                            </div>
+                            <BulkResumeDropzone
+                                onUploadFiles={handleBulkFilesUpload}
+                                disabled={isUploading}
+                            />
                         </Card>
                     </motion.div>
                 )}

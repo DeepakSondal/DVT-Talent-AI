@@ -653,3 +653,79 @@ async def cache_delete(key: str) -> bool:
         _circuit_state["available"] = False
         _circuit_state["last_checked"] = time.time()
         return False
+
+
+# ── Tenant-Scoped JSON Response Cache (Redis + In-Memory Fallback) ───────────
+_in_memory_tenant_cache: Dict[str, Tuple[str, float]] = {}  # full_key -> (json_str, expires_at)
+
+
+def _build_tenant_cache_key(tenant_id: str, namespace: str, subkey: str = "default") -> str:
+    clean_tid = str(tenant_id or "").strip()
+    if not clean_tid:
+        raise ValueError("tenant_id is required for tenant-scoped caching")
+    clean_ns = str(namespace or "").strip().replace(":", "_")
+    clean_sub = str(subkey or "default").strip().replace(":", "_")
+    return f"tenant:{clean_tid}:{clean_ns}:{clean_sub}"
+
+
+async def tenant_cache_get_json(tenant_id: str, namespace: str, subkey: str = "default") -> Optional[Any]:
+    """Fetch a tenant-namespaced JSON object from Redis or process-local fallback cache."""
+    import json
+
+    full_key = _build_tenant_cache_key(tenant_id, namespace, subkey)
+    raw = await cache_get_text(full_key)
+    if raw is not None:
+        try:
+            return json.loads(raw)
+        except Exception:
+            return None
+
+    now = time.time()
+    entry = _in_memory_tenant_cache.get(full_key)
+    if entry:
+        payload_str, exp = entry
+        if now < exp:
+            try:
+                return json.loads(payload_str)
+            except Exception:
+                return None
+        _in_memory_tenant_cache.pop(full_key, None)
+    return None
+
+
+async def tenant_cache_set_json(
+    tenant_id: str,
+    namespace: str,
+    payload: Any,
+    subkey: str = "default",
+    ttl_seconds: int = 60,
+) -> bool:
+    """Persist a tenant-namespaced JSON object with TTL in Redis and process-local fallback."""
+    import json
+
+    full_key = _build_tenant_cache_key(tenant_id, namespace, subkey)
+    ttl = max(1, int(ttl_seconds))
+    serialized = json.dumps(payload, default=str)
+
+    # Bound in-memory cache size to avoid unbounded growth
+    if len(_in_memory_tenant_cache) > 2000:
+        now = time.time()
+        expired = [k for k, (_, exp) in _in_memory_tenant_cache.items() if now >= exp]
+        for k in expired:
+            _in_memory_tenant_cache.pop(k, None)
+
+    _in_memory_tenant_cache[full_key] = (serialized, time.time() + ttl)
+    await cache_set_text(full_key, serialized, ttl_seconds=ttl)
+    return True
+
+
+async def tenant_cache_delete(tenant_id: str, namespace: str, subkey: str = "default") -> None:
+    """Invalidate a tenant-namespaced cache entry across both local memory and Redis."""
+    full_key = _build_tenant_cache_key(tenant_id, namespace, subkey)
+    _in_memory_tenant_cache.pop(full_key, None)
+    await cache_delete(full_key)
+
+
+def clear_in_memory_tenant_cache() -> None:
+    """Reset in-memory tenant cache (for unit tests)."""
+    _in_memory_tenant_cache.clear()

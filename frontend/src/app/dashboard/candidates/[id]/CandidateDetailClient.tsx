@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import {
   User, Mail, Phone, MapPin,
   ExternalLink,
@@ -10,7 +12,7 @@ import {
   ArrowRight, Sparkles, Zap, RefreshCw,
   MessageSquare, Star, Award, CheckCircle2,
   Download, Upload, Eye, X, Copy, Check,
-  Building, BookOpen, Clock, AlertTriangle, Send
+  Building, BookOpen, Clock, AlertTriangle, Send, Columns2
 } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import Link from "next/link";
@@ -25,6 +27,18 @@ import { IntelligenceSignals } from "@/components/candidates/intelligence-signal
 import { IntegrityGuard } from "@/components/shared/integrity-guard";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+const DynamicPdfResumeViewer = dynamic(
+  () => import("@/components/candidates/PdfResumeViewer").then((mod) => mod.PdfResumeViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-xl border border-border bg-muted/20 py-14 text-center text-xs text-muted-foreground">
+        Loading inline PDF viewer...
+      </div>
+    ),
+  }
+);
 
 // Showcase fallback removed
 
@@ -65,6 +79,8 @@ export function CandidateDetailClient({
     Array.isArray(initialCandidate?.meta_data?.notes) ? initialCandidate.meta_data.notes : []
   );
   const [newNote, setNewNote] = useState("");
+  const [splitPaneMode, setSplitPaneMode] = useState(false);
+  const [downloadingDossier, setDownloadingDossier] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -128,6 +144,19 @@ export function CandidateDetailClient({
       toast.success("Download Complete");
     } catch (err) {
       toast.error("Resume file not found on disk.");
+    }
+  };
+
+  const handleDownloadDossier = async () => {
+    if (!id) return;
+    setDownloadingDossier(true);
+    try {
+      await candidatesApi.downloadDossierPdf(id as string);
+      toast.success("Hiring-Manager Candidate Dossier (PDF) downloaded");
+    } catch {
+      toast.error("Failed to generate candidate dossier PDF.");
+    } finally {
+      setDownloadingDossier(false);
     }
   };
 
@@ -275,6 +304,29 @@ export function CandidateDetailClient({
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setSplitPaneMode((prev) => !prev)}
+            className="h-10 px-3.5 rounded-xl border-border bg-card hover:bg-muted text-foreground font-semibold text-xs gap-1.5"
+            data-testid="toggle-split-pane-btn"
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+            <span>{splitPaneMode ? "3-Column View" : "Split-Pane Focus"}</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadDossier}
+            disabled={downloadingDossier}
+            className="h-10 px-3.5 rounded-xl border-border bg-card hover:bg-muted text-foreground font-semibold text-xs gap-1.5"
+            data-testid="download-dossier-pdf-btn"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{downloadingDossier ? "Exporting..." : "Dossier PDF"}</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleDownloadResume}
             className="h-10 px-3 rounded-xl border-border bg-card hover:bg-muted text-foreground text-xs"
             title="Download Resume"
@@ -284,7 +336,101 @@ export function CandidateDetailClient({
         </div>
       </div>
 
-      {/* Recruiterflow Modular 3-Column Layout */}
+      {splitPaneMode ? (
+        <div
+          data-testid="candidate-resizable-split-pane"
+          className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs min-h-[560px]"
+        >
+          <Group orientation="horizontal" className="min-h-[560px]">
+            <Panel defaultSize="55%" minSize="30%">
+              <div className="p-5 h-full space-y-3 overflow-y-auto">
+                <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+                  <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-primary" />
+                    Inline Resume Document
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleDownloadResume}
+                    className="h-7 px-2 text-xs gap-1"
+                  >
+                    <Download className="w-3 h-3" />
+                    Download
+                  </Button>
+                </div>
+                <DynamicPdfResumeViewer
+                  key={String(candidate.id)}
+                  candidateId={String(candidate.id)}
+                  fileName={resumeDetails?.file_name}
+                />
+              </div>
+            </Panel>
+
+            <Separator className="w-2 bg-border/60 hover:bg-primary/40 transition-colors cursor-col-resize flex items-center justify-center">
+              <div className="w-0.5 h-10 rounded-full bg-muted-foreground/40" />
+            </Separator>
+
+            <Panel defaultSize="45%" minSize="30%">
+              <div className="p-5 h-full space-y-5 overflow-y-auto">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-primary" />
+                      AI Match &amp; Fit Scorecard
+                    </span>
+                    <Badge variant="outline" className="text-xs font-bold bg-primary/10 text-primary border-primary/20">
+                      {candidate.score}% Compatibility
+                    </Badge>
+                  </div>
+                  <p className="p-3.5 rounded-xl bg-primary/5 border border-primary/15 text-xs leading-relaxed text-foreground/90">
+                    {candidate.ai_summary || "No AI summary recorded yet."}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(candidate.skills || []).map((skill: string) => (
+                      <Badge key={skill} variant="secondary" className="px-2 py-0.5 text-[11px] rounded-md">
+                        {skill}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 pt-3 border-t border-border/60">
+                  <span className="text-xs font-bold text-foreground">Recruiter Evaluation Notes</span>
+                  <textarea
+                    rows={3}
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    placeholder="Add evaluation note while inspecting resume..."
+                    className="w-full p-2.5 text-xs bg-muted/40 border border-border rounded-xl focus:outline-hidden focus:ring-2 focus:ring-primary/30 resize-none text-foreground"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleAddNote}
+                    className="h-8 px-4 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg"
+                  >
+                    Save Note
+                  </Button>
+                  <div className="space-y-2 pt-2">
+                    {notes.length === 0 ? (
+                      <p className="text-[11px] text-muted-foreground">No evaluation notes recorded yet.</p>
+                    ) : (
+                      notes.map((note, idx) => (
+                        <div key={idx} className="p-2.5 rounded-xl bg-muted/30 border border-border/60 text-xs text-foreground">
+                          {note}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Panel>
+          </Group>
+        </div>
+      ) : (
+      /* Recruiterflow Modular 3-Column Layout */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Column 1 (Left - 3 Cols): Enriched Identity & Credentials */}
         <div className="lg:col-span-3 space-y-4">
@@ -558,6 +704,7 @@ export function CandidateDetailClient({
           </Card>
         </div>
       </div>
+      )}
 
       {/* Schedule Interview Modal */}
       {isScheduleOpen && (

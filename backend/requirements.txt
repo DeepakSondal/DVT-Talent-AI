@@ -46,6 +46,7 @@ python-dateutil>=2.9.0
 rapidfuzz>=3.10.0
 icalendar>=6.1.0
 pybreaker>=1.2.0
+fpdf2>=2.8.0
 
 # Observability
 sentry-sdk[fastapi]>=2.20.0
@@ -56,6 +57,7 @@ opentelemetry-exporter-otlp>=1.45.2
 pytest>=9.0.0
 pytest-asyncio>=1.4.1
 pytest-httpx>=0.36.0
+hypothesis>=6.112.0
 pydantic-evals==2.71.0
 pyyaml>=6.0.2
 psutil>=5.9.0
