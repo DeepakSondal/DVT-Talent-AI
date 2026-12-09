@@ -122,7 +122,8 @@ test.describe('Authentication Flow', () => {
     await page.fill('input[name="password"]', 'Secret#12345');
     await page.click('#login-submit-btn');
     await expect(page.locator('#login-mfa-code')).toBeVisible();
-    await expect(page.locator('text=Activate Superadmin 2FA')).toBeVisible();
+    await expect(page.locator('text=Activate Two-Factor Authentication')).toBeVisible();
+    await expect(page.locator('text=Superadmin')).toHaveCount(0);
     await page.fill('#login-mfa-code', '123456');
     await page.click('#login-mfa-submit-btn');
     await expect(page).toHaveURL(/.*\/dashboard\/monitoring$/, { timeout: 10000 });
