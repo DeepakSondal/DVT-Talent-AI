@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { teamApi } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -74,7 +75,11 @@ export function ApiKeysSettings() {
       await loadConfig();
       setForm({ openai_key: "", serper_key: "", anthropic_key: "", monster_api_key: "", dice_api_key: "" });
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || "Failed to save API keys.";
+      const rawDetail = err?.response?.data?.detail;
+      const detail =
+        typeof rawDetail === "string"
+          ? rawDetail
+          : rawDetail?.message || "Failed to save API keys.";
       toast.error("Error", { description: detail });
     } finally {
       setSaving(false);
@@ -91,6 +96,25 @@ export function ApiKeysSettings() {
 
   return (
     <div className="space-y-6">
+      {config?.byok_eligible === false && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-indigo-50 border border-indigo-200 dark:bg-indigo-950/30 dark:border-indigo-800">
+          <div>
+            <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+              BYOK API Keys Unlock on Growth ($149/mo) &amp; Enterprise
+            </p>
+            <p className="text-xs text-indigo-700 dark:text-indigo-300 mt-0.5">
+              Upgrade to connect your own OpenAI, Anthropic, or Serper keys and run AI swarms at 0 platform credits.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/billing"
+            className="inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-2 shrink-0 transition-colors"
+          >
+            Upgrade Plan
+          </Link>
+        </div>
+      )}
+
       {config?.configured ? (
         <div className="flex items-start gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-700">
           <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0 mt-0.5" />

@@ -32,6 +32,7 @@ from db.models import (
     User,
     get_db,
 )
+from services.billing_service import seed_default_subscription_plans
 
 log = structlog.get_logger(__name__)
 router = APIRouter()
@@ -185,6 +186,10 @@ async def list_plans(db: AsyncSession = Depends(get_db)):
     """Returns all active subscription plans with their credit allocations."""
     result = await db.execute(select(SubscriptionPlan).where(SubscriptionPlan.is_active.is_(True)))
     plans = result.scalars().all()
+    if not plans:
+        await seed_default_subscription_plans(db)
+        result = await db.execute(select(SubscriptionPlan).where(SubscriptionPlan.is_active.is_(True)))
+        plans = result.scalars().all()
     return [
         {
             "id": str(p.id),
@@ -558,20 +563,33 @@ async def _process_webhook_sync(req: WebhookSyncRequest, db: AsyncSession) -> Di
     plan_name = plan.name if plan else "Dodo Subscription"
 
     if req.event_type in ("payment.succeeded", "subscription.active"):
-        setattr(tenant, "credits_balance", int(cast(Any, tenant.credits_balance) or 0) + credits_to_grant)
-        setattr(tenant, "credits_last_reset_at", datetime.now(timezone.utc))
-        if plan:
-            setattr(tenant, "subscription_plan_id", plan.id)
+        current_bal = int(cast(Any, tenant.credits_balance) or 0)
+        is_one_time_topup = bool(plan and plan.is_one_time)
+        if plan and not is_one_time_topup and credits_to_grant > 0:
+            # Recurring monthly renewal: add credits capped at 2x monthly plan allowance
+            new_balance = min(current_bal + credits_to_grant, 2 * credits_to_grant)
+            actual_added = max(0, new_balance - current_bal)
+        else:
+            # One-time Top-Up Packs stack uncapped and never expire
+            new_balance = current_bal + credits_to_grant
+            actual_added = credits_to_grant
+
+        setattr(tenant, "credits_balance", new_balance)
+        if not is_one_time_topup:
+            setattr(tenant, "credits_last_reset_at", datetime.now(timezone.utc))
+            if plan:
+                setattr(tenant, "subscription_plan_id", plan.id)
 
         tx = CreditTransaction(
             tenant_id=tenant.id,
-            amount=credits_to_grant,
+            amount=actual_added,
             type=CreditTransactionType.CREDIT,
-            description=f"Dodo Payments: {plan_name} (+{credits_to_grant} credits) [{dedup_key or 'direct'}]",
+            description=f"Dodo Payments: {plan_name} (+{actual_added} credits) [{dedup_key or 'direct'}]",
         )
         db.add(tx)
         await db.commit()
-        log.info("dodo_credits_granted", tenant_id=str(tenant.id), amount=credits_to_grant)
+        log.info("dodo_credits_granted", tenant_id=str(tenant.id), amount=actual_added, new_balance=new_balance)
+        return {"status": "processed", "tenant_id": str(tenant.id), "credits_granted": actual_added, "credits_balance": new_balance}
 
     return {"status": "processed", "tenant_id": str(tenant.id), "credits_granted": credits_to_grant}
 

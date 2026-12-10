@@ -28,7 +28,7 @@ from main import app
 async def _seed_workspace_context():
     pwd = await hash_password("FlowTest#12345")
     async with AsyncSessionLocal() as db:
-        t1 = Tenant(id=uuid.uuid4(), name="Flow Workspace A", domain=f"flowa-{uuid.uuid4().hex[:6]}.io", is_active=True)
+        t1 = Tenant(id=uuid.uuid4(), name="Flow Workspace A", domain=f"flowa-{uuid.uuid4().hex[:6]}.io", is_active=True, credits_balance=50)
         t2 = Tenant(id=uuid.uuid4(), name="Flow Workspace B", domain=f"flowb-{uuid.uuid4().hex[:6]}.io", is_active=True)
         rec_a = User(
             id=uuid.uuid4(),

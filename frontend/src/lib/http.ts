@@ -63,6 +63,19 @@ http.interceptors.response.use(
       }
     }
 
+    if (error.response?.status === 402 && typeof window !== "undefined") {
+      const rawDetail: any = (error.response.data as any)?.detail;
+      const payload =
+        rawDetail && typeof rawDetail === "object"
+          ? rawDetail
+          : {
+              code: "insufficient_credits",
+              message: typeof rawDetail === "string" ? rawDetail : "Insufficient credits to run this AI action.",
+              upgrade_url: "/dashboard/billing",
+            };
+      window.dispatchEvent(new CustomEvent("dvt:insufficient-credits", { detail: payload }));
+    }
+
     if (error.response?.status === 401 && !isAuthEndpoint) {
       if (typeof window !== "undefined") {
         localStorage.removeItem("dvt_token");

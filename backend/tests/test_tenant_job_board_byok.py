@@ -36,7 +36,10 @@ async def test_save_and_get_team_monster_dice_keys_encrypted_and_masked():
 
     pydantic_config._TENANT_KEYS_CACHE[str(tenant_id)] = (9999999999.0, {"monster_api_key": "stale"})
 
-    with patch("api.routes.team._resolve_manager_or_tenant_team", new=AsyncMock(return_value=fake_team)):
+    with (
+        patch("api.routes.team._resolve_manager_or_tenant_team", new=AsyncMock(return_value=fake_team)),
+        patch("services.billing_service.is_tenant_byok_eligible", new=AsyncMock(return_value=True)),
+    ):
         save_res = await save_team_api_keys(
             payload=TeamApiKeysConfig(
                 monster_api_key="mnstr_live_1234567890",

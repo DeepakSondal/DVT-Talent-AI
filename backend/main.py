@@ -87,6 +87,14 @@ async def lifespan(app: FastAPI):
             if "postgresql" in settings.database_url.lower():
                 await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         log.info("database_connected")
+        try:
+            from services.billing_service import seed_default_subscription_plans
+
+            seeded = await seed_default_subscription_plans()
+            if seeded:
+                log.info("default_subscription_plans_seeded", count=seeded)
+        except Exception as seed_exc:
+            log.warning("subscription_plan_seed_skipped", error=str(seed_exc))
     except Exception as e:
         log.warning("database_connection_warning", error=str(e))
     yield

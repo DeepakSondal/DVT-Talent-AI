@@ -677,6 +677,7 @@ class TeamApiKeysOut(BaseModel):
     monster_api_key_hint: Optional[str] = None
     dice_api_key_hint: Optional[str] = None
     configured: bool
+    byok_eligible: bool = False
 
 def _mask_api_key(encrypted: Any) -> Optional[str]:
     if not encrypted:
@@ -729,13 +730,17 @@ async def get_team_api_keys(
             or keys.dice_api_key
         )
     )
+    from services.billing_service import is_tenant_byok_eligible
+
+    byok_eligible = await is_tenant_byok_eligible(str(team.tenant_id), db=db)
     return TeamApiKeysOut(
         openai_key_hint=_mask_api_key(keys.openai_key) if keys else None,
         serper_key_hint=_mask_api_key(keys.serper_key) if keys else None,
         anthropic_key_hint=_mask_api_key(keys.anthropic_key) if keys else None,
         monster_api_key_hint=_mask_api_key(keys.monster_api_key) if keys else None,
         dice_api_key_hint=_mask_api_key(keys.dice_api_key) if keys else None,
-        configured=configured
+        configured=configured,
+        byok_eligible=byok_eligible,
     )
 
 @router.post("/keys")
@@ -745,8 +750,27 @@ async def save_team_api_keys(
     db: AsyncSession = Depends(get_db),
     manager: User = Depends(require_manager)
 ):
-    """Save encrypted team API keys."""
+    """Save encrypted team API keys (Growth & Enterprise plans only)."""
     team = await _resolve_manager_or_tenant_team(db, manager)
+
+    has_non_empty_key = any(
+        bool(val and val.strip())
+        for val in (
+            payload.openai_key,
+            payload.serper_key,
+            payload.anthropic_key,
+            payload.monster_api_key,
+            payload.dice_api_key,
+        )
+    )
+    if has_non_empty_key:
+        from services.billing_service import is_tenant_byok_eligible
+
+        if not await is_tenant_byok_eligible(str(team.tenant_id), db=db):
+            raise HTTPException(
+                status_code=403,
+                detail="BYOK API keys require a Growth or Enterprise plan. Upgrade in Billing to unlock 0-credit BYOK runs.",
+            )
         
     stmt_keys = select(TeamApiKeys).where(TeamApiKeys.team_id == team.id)
     res_keys = await db.execute(stmt_keys)

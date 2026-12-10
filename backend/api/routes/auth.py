@@ -473,6 +473,14 @@ async def register(
         )
 
     is_candidate = (user_data.role or "").strip().lower() == "candidate"
+    if not is_candidate:
+        from services.billing_service import is_disposable_email
+
+        if is_disposable_email(clean_email):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Disposable email addresses are not permitted for recruiter workspaces. Please use a work or standard email.",
+            )
     
     tenant_id = None
     if not is_candidate:
