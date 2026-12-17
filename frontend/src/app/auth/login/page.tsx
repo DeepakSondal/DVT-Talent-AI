@@ -43,8 +43,8 @@ const PLATFORM_HIGHLIGHTS = [
   },
   {
     icon: ShieldCheck,
-    title: "Platform Superadmin & 2FA Gate",
-    desc: "One unified login checks DB role and TOTP 2FA on both password and OAuth before routing to your console.",
+    title: "Human-in-the-Loop AI Governance",
+    desc: "Every AI match, outreach draft, and bias audit check stays transparent and under human approval.",
   },
 ];
 
@@ -176,8 +176,8 @@ function LoginContent() {
         if (res.mfa_setup_required && res.secret && res.otpauth_uri) {
           setMfaSetupInfo({ secret: res.secret, otpauth_uri: res.otpauth_uri });
           setMfaMode("setup");
-          toast.info("Superadmin 2FA Setup Required", {
-            description: "Enroll your authenticator app before entering the platform console.",
+          toast.info("Two-Factor Setup Required", {
+            description: "Enroll your authenticator app before entering your workspace.",
           });
         } else {
           setMfaSetupInfo(null);
@@ -193,9 +193,7 @@ function LoginContent() {
       toast.success("Welcome back!", {
         description: destination.startsWith("/portal")
           ? "Signed in to your Candidate Career-Ops portal."
-          : destination.startsWith("/dashboard/monitoring")
-            ? "Signed in to Platform Superadmin Telemetry."
-            : "Signed in to your Recruiter workspace.",
+          : "Signed in to your workspace.",
         icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
       });
       router.push(destination);
@@ -225,7 +223,7 @@ function LoginContent() {
               challenge_token: mfaChallengeToken || undefined,
               code: totpCode.trim(),
             });
-      toast.success(mfaMode === "setup" ? "Admin 2FA Activated & Signed In" : "Two-Factor Verified", {
+      toast.success(mfaMode === "setup" ? "Two-Factor Authentication Activated" : "Two-Factor Verified", {
         description: "Signed in securely.",
         icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
       });
@@ -268,10 +266,10 @@ function LoginContent() {
         <div className="space-y-8 max-w-lg">
           <div className="space-y-3">
             <h2 className="text-3xl font-bold tracking-tight text-foreground leading-tight">
-              One sign-in for Candidates, Recruiters &amp; Admin.
+              Hire faster. Land better roles.
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Sign in once with your credentials or OAuth provider — backend verification automatically routes you to Career-Ops, Recruiter Workspace, or Platform Superadmin Telemetry.
+              Sign in with email, Google, or GitHub to jump straight into your workspace or job search portal.
             </p>
           </div>
 
@@ -333,14 +331,14 @@ function LoginContent() {
               </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground break-words">
                 {mfaMode === "setup"
-                  ? "Activate Superadmin 2FA"
+                  ? "Activate Two-Factor Authentication"
                   : mfaMode === "challenge"
                     ? "Two-Factor Verification"
                     : "Sign in to DVT Talent AI"}
               </h1>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
                 {mfaMode === "setup"
-                  ? "Platform Superadmin accounts require TOTP 2FA enrollment before opening the console."
+                  ? "This account requires TOTP two-factor enrollment before continuing."
                   : mfaMode === "challenge"
                     ? "Enter the 6-digit verification code from your authenticator app."
                     : "Enter your email or continue with OAuth. You'll be routed straight to your portal."}

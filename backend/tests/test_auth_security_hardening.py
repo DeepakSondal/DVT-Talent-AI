@@ -538,16 +538,28 @@ async def test_mfa_gate_fail_closed_and_challenge_user_revocation():
             rec_id = broken_recruiter.id
 
         try:
-            # 1. Superadmin with mfa_enabled=True & missing secret MUST enter mfa_setup, never bypass
+            # 1. Enrolled Superadmin (mfa_enabled=True) with missing/corrupt secret MUST fail closed (401)
+            #    and never downgrade back to setup mode or leak a fresh TOTP secret
             sup_res = await client.post("/api/v1/auth/login", json={"email": broken_super.email, "password": pw})
-            assert sup_res.status_code == 200
-            sup_body = sup_res.json()
+            assert sup_res.status_code == 401
+            assert "dvt_token" not in sup_res.cookies
+
+            # 2. First-time un-enrolled Superadmin (mfa_enabled=False) enters mfa_setup, and
+            #    user-level token revocation invalidates the in-flight MFA setup token
+            async with AsyncSessionLocal() as session:
+                sup_row = await session.get(User, super_id)
+                assert sup_row is not None
+                setattr(sup_row, "mfa_enabled", False)
+                await session.commit()
+
+            setup_res = await client.post("/api/v1/auth/login", json={"email": broken_super.email, "password": pw})
+            assert setup_res.status_code == 200
+            sup_body = setup_res.json()
             assert sup_body["mfa_required"] is True
             assert sup_body["mfa_setup_required"] is True
             assert "access_token" not in sup_body
-            assert "dvt_token" not in sup_res.cookies
+            assert "dvt_token" not in setup_res.cookies
 
-            # 2. User-level token revocation invalidates in-flight MFA challenge/setup token
             await auth_route.revoke_user_tokens(str(super_id))
             revoked_pending = await client.get(
                 "/api/v1/auth/mfa/pending",

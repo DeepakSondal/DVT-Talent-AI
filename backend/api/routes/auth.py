@@ -243,7 +243,14 @@ async def build_mfa_gate_if_required(
     mfa_enabled = bool(getattr(user, "mfa_enabled", False))
     decrypted_secret = decrypt_mfa_secret(getattr(user, "mfa_secret_encrypted", None))
 
-    if mfa_enabled and decrypted_secret:
+    if mfa_enabled:
+        if not decrypted_secret:
+            # Fail closed for ALL accounts (including Superadmin): never auto-reset an enrolled
+            # account back to setup mode or leak a fresh TOTP secret on key mismatch/corruption.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="2FA configuration is invalid; please contact an administrator.",
+            )
         return {
             "mfa_required": True,
             "mfa_setup_required": False,
@@ -252,11 +259,12 @@ async def build_mfa_gate_if_required(
             "is_superadmin": is_superadmin,
         }
     if is_superadmin:
-        # Enforce mandatory TOTP for Superadmin whether mfa_enabled is False or secret is missing/corrupt.
-        secret = generate_totp_secret()
-        setattr(user, "mfa_enabled", False)
-        setattr(user, "mfa_secret_encrypted", encrypt_mfa_secret(secret))
-        await db.commit()
+        # First-time un-enrolled Superadmin (mfa_enabled is False): preserve an existing pending
+        # valid secret across retries so an authenticator entry stays valid until verify-setup completes.
+        secret = decrypted_secret or generate_totp_secret()
+        if not decrypted_secret:
+            setattr(user, "mfa_secret_encrypted", encrypt_mfa_secret(secret))
+            await db.commit()
         payload: dict = {
             "mfa_required": True,
             "mfa_setup_required": True,
@@ -268,11 +276,6 @@ async def build_mfa_gate_if_required(
             payload["secret"] = secret
             payload["otpauth_uri"] = build_otpauth_uri(user.email, secret)
         return payload
-    if mfa_enabled and not decrypted_secret:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="2FA configuration is invalid; please contact an administrator.",
-        )
     return None
 
 
