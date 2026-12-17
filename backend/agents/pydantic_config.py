@@ -2,13 +2,6 @@
 DVT Talent AI — Pydantic AI Global Configuration
 Handles model routing, instance caching, observability (Logfire), and shared dependencies.
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 try:
     import logfire
     # Logfire provides high-fidelity traces for Pydantic AI agents
@@ -32,12 +25,10 @@ try:
     from pydantic_ai.providers.groq import GroqProvider
 except ImportError:
     GroqProvider = None  # type: ignore
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
 import os
 from typing import Any, Dict, Optional
+
+from config import settings
 
 _MODEL_CACHE: Dict[str, Any] = {}
 
@@ -200,10 +191,7 @@ async def invalidate_tenant_keys_cache_async(tenant_id: Optional[str]) -> None:
     clean_tid = str(tenant_id).strip()
     _TENANT_KEYS_CACHE.pop(clean_tid, None)
     try:
-        try:
-            from services.redis_service import cache_delete
-        except ImportError:
-            from backend.services.redis_service import cache_delete  # pyrefly: ignore[missing-import]  # type: ignore
+        from services.redis_service import cache_delete
         await cache_delete(f"tenant:{clean_tid}:team_keys")
     except Exception:  # noqa: S110
         pass
@@ -237,12 +225,8 @@ async def resolve_tenant_api_keys(tenant_id: Optional[str]) -> Dict[str, Optiona
     now = time.monotonic()
 
     try:
-        try:
-            from services.redis_service import cache_get_text, cache_set_text
-            from services.security_service import decrypt_pii, encrypt_pii
-        except ImportError:
-            from backend.services.redis_service import cache_get_text, cache_set_text  # pyrefly: ignore[missing-import]  # type: ignore
-            from backend.services.security_service import decrypt_pii, encrypt_pii  # pyrefly: ignore[missing-import]  # type: ignore
+        from services.redis_service import cache_get_text, cache_set_text
+        from services.security_service import decrypt_pii, encrypt_pii
 
         redis_blob = await cache_get_text(redis_key)
         if redis_blob:
@@ -262,12 +246,8 @@ async def resolve_tenant_api_keys(tenant_id: Optional[str]) -> Dict[str, Optiona
     try:
         from sqlalchemy import select
 
-        try:
-            from db.models import AsyncSessionLocal, Team, TeamApiKeys
-            from services.security_service import decrypt_pii as _decrypt_pii
-        except ImportError:
-            from backend.db.models import AsyncSessionLocal, Team, TeamApiKeys  # pyrefly: ignore[missing-import]  # type: ignore
-            from backend.services.security_service import decrypt_pii as _decrypt_pii  # pyrefly: ignore[missing-import]  # type: ignore
+        from db.models import AsyncSessionLocal, Team, TeamApiKeys
+        from services.security_service import decrypt_pii as _decrypt_pii
 
         async with AsyncSessionLocal() as session:
             stmt = (

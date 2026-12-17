@@ -3,7 +3,7 @@ import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from backend.main import app
+from main import app
 
 
 @pytest.mark.asyncio
@@ -99,8 +99,8 @@ async def test_empty_candidates_contract():
 
 def test_sqlite_nullpool_and_vector_hybrid_contract():
     """Verify SQLite uses NullPool + WAL pragma and VectorStore hybrid search & GDPR delete work."""
-    from backend.db.models import engine, is_sqlite
-    from backend.db.vector_store import vector_store
+    from db.models import engine, is_sqlite
+    from db.vector_store import vector_store
 
     if is_sqlite:
         assert engine.pool.__class__.__name__ == "NullPool"
@@ -129,8 +129,8 @@ def test_sqlite_nullpool_and_vector_hybrid_contract():
 async def test_https_only_email_service_contract():
     """Verify that email service operates 100% over HTTPS APIs with zero smtplib/SMTP dependency."""
     # Verify smtplib is not imported or used by email_service module
-    import backend.services.email_service as es_mod
-    from backend.services.email_service import _get_system_oauth_sender, email_service
+    import services.email_service as es_mod
+    from services.email_service import _get_system_oauth_sender, email_service
     assert not hasattr(es_mod, "smtplib")
     assert not hasattr(es_mod, "_deliver_system_relay_sync")
 

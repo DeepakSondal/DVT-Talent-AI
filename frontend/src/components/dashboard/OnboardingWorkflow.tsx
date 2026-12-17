@@ -205,7 +205,18 @@ export function OnboardingWorkflow({
     }
   };
 
-  if (isDismissed && completedCount === 4) return null;
+  const [dismissedLocal, setDismissedLocal] = useState(false);
+
+  const handleDismiss = () => {
+    setDismissedLocal(true);
+    try {
+      localStorage.setItem("dvt_onboarding_dismissed", "true");
+    } catch {
+      // Ignore storage errors in private mode
+    }
+  };
+
+  if (dismissedLocal || isDismissed) return null;
 
   return (
     <div className="space-y-4">
@@ -270,6 +281,17 @@ export function OnboardingWorkflow({
                 <span>{isDemoActive ? "Reset Demo" : "Try Demo Data"}</span>
               </Button>
             )}
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleDismiss}
+              aria-label="Dismiss getting started checklist"
+              title="Dismiss checklist"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-4 h-4" />
+            </Button>
           </div>
         </div>
 

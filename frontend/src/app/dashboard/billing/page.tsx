@@ -45,12 +45,11 @@ const DEFAULT_PLANS: SubscriptionPlan[] = [
     price_usd_cents: 14900,
     is_one_time: false,
     features: [
-      "1,000 Sourcing & Enrichment Credits / mo",
-      "Multi-channel Outreach Sequences",
+      "1,000 AI Credits / mo (rolls over up to 2x)",
+      "BYOK API Keys Unlocked (0-credit AI runs)",
+      "Multi-channel Outreach & Tiptap Templates",
       "Automated Ghost-Job Verification",
-      "Dedicated Team Permissions & Roles",
-      "CSV & Excel Data Export",
-      "Priority API Processing"
+      "Dedicated Team Permissions & CSV/PDF Exports",
     ]
   },
   {
@@ -61,12 +60,24 @@ const DEFAULT_PLANS: SubscriptionPlan[] = [
     price_usd_cents: 39900,
     is_one_time: false,
     features: [
-      "5,000 Sourcing & Enrichment Credits / mo",
+      "5,000 AI Credits / mo (rolls over up to 2x)",
+      "BYOK API Keys Unlocked (0-credit AI runs)",
       "Custom ATS & Webhook Integrations",
-      "Enterprise Single Sign-On (SAML/Okta)",
-      "Dedicated Account Manager & SLA",
+      "NYC LL144 Bias Audit Certificates & SLA",
       "Unlimited Team Seat Licenses",
-      "EEOC Compliance & Audit Logs"
+    ]
+  },
+  {
+    id: "00000000-0000-5000-8000-000000000004",
+    name: "Credit Top-Up Pack",
+    product_id: "prod_topup_150",
+    credits_per_month: 150,
+    price_usd_cents: 2900,
+    is_one_time: true,
+    features: [
+      "150 One-Time AI Credits",
+      "Never Expires & Stacks With Any Plan",
+      "Instant Checkout via Dodo Payments or UPI",
     ]
   }
 ];

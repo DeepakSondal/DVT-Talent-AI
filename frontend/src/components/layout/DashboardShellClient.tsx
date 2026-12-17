@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { SidebarLayout } from "@/components/layout/sidebar-layout";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { UpgradeCreditsModal } from "@/components/billing/UpgradeCreditsModal";
 import { ErrorBoundaryWrapper } from "@/components/shared/ErrorBoundaryWrapper";
 import { tenantsApi } from "@/lib/api";
 
@@ -43,6 +44,7 @@ export function DashboardShellClient({
       {showWizard && (
         <OnboardingWizard onComplete={() => setShowWizard(false)} />
       )}
+      <UpgradeCreditsModal />
     </>
   );
 }

@@ -3,13 +3,6 @@ DVT Talent AI — Unified Agent Orchestrator
 Coordinates the 7-agent Pydantic AI recruitment swarm across discovery, sourcing,
 anti-bias critic auditing, outreach generation, analytics, and screening.
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import asyncio
 import json
 import re
@@ -20,10 +13,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 import structlog
 
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
+from config import settings
+from services.llm_guardrail_service import guardrail_service
+from services.notification_service import notification_service
+from services.sanitizer_service import sanitizer_service
 
 from .analytics_pydantic import analytics_agent
 from .critic_pydantic import critic_agent
@@ -32,16 +25,6 @@ from .outreach_pydantic import outreach_agent
 from .pydantic_config import AgentDeps, get_pydantic_model
 from .screening_pydantic import screening_agent
 from .sourcing_pydantic import prefetch_all_sourcing_signals, sourcing_agent
-
-try:
-    from backend.services.llm_guardrail_service import guardrail_service
-    from backend.services.notification_service import notification_service
-    from backend.services.sanitizer_service import sanitizer_service
-except ImportError:
-    from services.llm_guardrail_service import guardrail_service  # pyrefly: ignore[missing-import]  # type: ignore
-    from services.notification_service import notification_service  # pyrefly: ignore[missing-import]  # type: ignore
-    from services.sanitizer_service import sanitizer_service  # pyrefly: ignore[missing-import]  # type: ignore
-
 
 log = structlog.get_logger(__name__)
 
@@ -179,10 +162,8 @@ class AgentOrchestrator:
             await asyncio.sleep(2.0)
 
         import pybreaker
-        try:
-            from services.circuit_breaker import call_async_with_breaker, llm_breaker
-        except ImportError:
-            from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+
+        from services.circuit_breaker import call_async_with_breaker, llm_breaker
 
         if hasattr(agent, "run_async"):
             return await call_async_with_breaker(

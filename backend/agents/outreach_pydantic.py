@@ -2,29 +2,18 @@
 DVT Talent AI — Outreach Agent (Pydantic AI Version)
 Handles hyper-personalized communication across LinkedIn and Email.
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import uuid
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, RunContext
 
+from config import settings
+from services.sanitizer_service import sanitizer_service
+from services.validation_service import validation_service
+
 from .pydantic_config import AgentDeps, get_pydantic_model
 
-try:
-    from backend.config import settings
-    from backend.services.sanitizer_service import sanitizer_service
-    from backend.services.validation_service import validation_service
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
-    from services.sanitizer_service import sanitizer_service  # pyrefly: ignore[missing-import]  # type: ignore
-    from services.validation_service import validation_service  # pyrefly: ignore[missing-import]  # type: ignore
 
 class OutreachDraft(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -66,10 +55,8 @@ async def _verify_tenant_candidate_ownership(tenant_id: str, clean_email: str) -
 
     try:
         from sqlalchemy import func, select
-        try:
-            from backend.db.models import AsyncSessionLocal, Candidate
-        except ImportError:
-            from db.models import AsyncSessionLocal, Candidate  # pyrefly: ignore[missing-import]  # type: ignore
+
+        from db.models import AsyncSessionLocal, Candidate
 
         normalized_email = (clean_email or "").strip().lower()
         async with AsyncSessionLocal() as session:

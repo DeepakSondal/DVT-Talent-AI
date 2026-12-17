@@ -204,6 +204,21 @@ async def run_swarm_pipeline(
     safe_input_data["location"] = safe_location
     safe_input_data["job_id"] = safe_job_id
 
+    from services.billing_service import (
+        charge_ai_credits_or_402,
+        compute_swarm_credit_cost,
+        refund_credits,
+    )
+
+    credits_charged = 0
+    if not config.mock_mode:
+        swarm_cost = compute_swarm_credit_cost(config.enabled_stages)
+        credits_charged = await charge_ai_credits_or_402(
+            str(tenant_uuid),
+            amount=swarm_cost,
+            description=f"AI Swarm Run ({len(config.enabled_stages or []) or 2} stages)",
+        )
+
     agent_task = AgentTask(
         tenant_id=tenant_uuid,
         agent_name="swarm",
@@ -220,16 +235,27 @@ async def run_swarm_pipeline(
 
     async def _run_and_persist():
         orchestrator = AgentOrchestrator(tenant_id=str(tenant_uuid), job_id=safe_job_id)
-        res = await orchestrator.run_full_swarm(
-            industry=safe_industry,
-            location=safe_location,
-            enable_screening=config.enable_screening,
-            mock_mode=config.mock_mode,
-            sources=config.sources,
-            require_uploaded_resume=config.require_uploaded_resume,
-            enabled_stages=config.enabled_stages,
-            task_id=str(task_id),
-        )
+        try:
+            res = await orchestrator.run_full_swarm(
+                industry=safe_industry,
+                location=safe_location,
+                enable_screening=config.enable_screening,
+                mock_mode=config.mock_mode,
+                sources=config.sources,
+                require_uploaded_resume=config.require_uploaded_resume,
+                enabled_stages=config.enabled_stages,
+                task_id=str(task_id),
+            )
+        except Exception as run_exc:
+            res = {"error": str(run_exc)}
+
+        if res.get("error") and credits_charged > 0:
+            await refund_credits(
+                str(tenant_uuid),
+                amount=credits_charged,
+                description=f"Auto-refund: Swarm task {task_id} failed",
+            )
+
         async with AsyncSessionLocal() as session:
             t_row = await session.get(AgentTask, task_id)
             if t_row:
@@ -409,19 +435,32 @@ async def fast_sourcing(
         limit=min(max(1, req.limit), 25),
     )
     board_signals: Optional[str] = None
-    if req.sources and any(s in {"monster", "dice"} for s in req.sources):
+    if req.sources and any(s in {"monster", "dice", "web"} for s in req.sources):
+        from services.billing_service import CREDIT_COSTS, charge_ai_credits_or_402, refund_credits
+
+        charged_sourcing = await charge_ai_credits_or_402(
+            str(tenant_uuid),
+            amount=CREDIT_COSTS["sourcing"],
+            description="External Sourcing Lab Search",
+            require_serper="web" in (req.sources or []),
+        )
         import httpx
 
         from agents.pydantic_config import build_tenant_agent_deps
 
-        async with httpx.AsyncClient() as client:
-            deps = await build_tenant_agent_deps(client, str(tenant_uuid))
-            board_signals = await prefetch_all_sourcing_signals(
-                deps,
-                keywords,
-                sources=req.sources,
-                require_uploaded_resume=req.require_uploaded_resume,
-            )
+        try:
+            async with httpx.AsyncClient() as client:
+                deps = await build_tenant_agent_deps(client, str(tenant_uuid))
+                board_signals = await prefetch_all_sourcing_signals(
+                    deps,
+                    keywords,
+                    sources=req.sources,
+                    require_uploaded_resume=req.require_uploaded_resume,
+                )
+        except Exception:
+            if charged_sourcing > 0:
+                await refund_credits(str(tenant_uuid), charged_sourcing, "Auto-refund: External sourcing failed")
+            raise
 
     return {
         "status": "completed",
@@ -445,6 +484,15 @@ async def run_swarm_phase(
     tenant_uuid = await _enforce_agent_rate_limit(request, current_user)
     if phase not in ["discovery", "sourcing", "outreach"]:
         raise HTTPException(status_code=400, detail="Invalid phase")
+
+    from services.billing_service import CREDIT_COSTS, charge_ai_credits_or_402
+
+    phase_cost = CREDIT_COSTS.get(phase, 3)
+    await charge_ai_credits_or_402(
+        str(tenant_uuid),
+        amount=phase_cost,
+        description=f"AI Swarm Phase: {phase}",
+    )
 
     safe_params = _sanitize_input(params or {})
     safe_job_id = await _resolve_tenant_job_id(db, tenant_uuid, safe_params.get("job_id"))
@@ -621,19 +669,36 @@ async def generate_screening_questions(
     if not safe_jd or not safe_jd.strip():
         raise HTTPException(status_code=400, detail="Job description cannot be empty.")
 
+    from services.billing_service import CREDIT_COSTS, charge_ai_credits_or_402, refund_credits
+
+    charged_screening = await charge_ai_credits_or_402(
+        str(tenant_uuid),
+        amount=CREDIT_COSTS["screening"],
+        description="AI Screening Guide Generation",
+    )
+
     import httpx
 
     from agents.pydantic_config import AgentDeps
     from agents.screening_pydantic import generate_screening_guide
 
-    async with httpx.AsyncClient() as client:
-        deps = AgentDeps(http_client=client, tenant_id=str(tenant_uuid))
-        plan = await generate_screening_guide(
-            job_description=safe_jd,
-            role_title=safe_role_title,
-            tenant_id=str(tenant_uuid),
-            deps=deps,
-            skills_required=skills_required,
-            requirements=safe_requirements,
-        )
-        return plan.model_dump()
+    try:
+        async with httpx.AsyncClient() as client:
+            deps = AgentDeps(http_client=client, tenant_id=str(tenant_uuid))
+            plan = await generate_screening_guide(
+                job_description=safe_jd,
+                role_title=safe_role_title,
+                tenant_id=str(tenant_uuid),
+                deps=deps,
+                skills_required=skills_required,
+                requirements=safe_requirements,
+            )
+            return plan.model_dump()
+    except Exception:
+        if charged_screening > 0:
+            await refund_credits(
+                str(tenant_uuid),
+                amount=charged_screening,
+                description="Auto-refund: Screening guide generation failed",
+            )
+        raise

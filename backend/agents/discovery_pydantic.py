@@ -2,13 +2,6 @@
 DVT Talent AI — Discovery Agent (Pydantic AI Version)
 Phase 1: Market Intelligence & Strategic JD Synthesis
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 from typing import List
 
 import structlog

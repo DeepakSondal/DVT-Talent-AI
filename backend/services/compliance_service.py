@@ -10,10 +10,7 @@ from uuid import UUID
 
 import structlog
 
-try:
-    from config import settings
-except ImportError:
-    from backend.config import settings
+from config import settings
 
 log = structlog.get_logger(__name__)
 

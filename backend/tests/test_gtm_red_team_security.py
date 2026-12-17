@@ -652,7 +652,7 @@ async def test_api_agent_and_copilot_routes_boundary_controls(tmp_path, monkeypa
         task_a_id = uuid.uuid4()
 
         async with session_factory() as session:
-            t_a = Tenant(id=tenant_a, name="Route Tenant A", domain=f"ra-{tenant_a.hex[:6]}.example.com")
+            t_a = Tenant(id=tenant_a, name="Route Tenant A", domain=f"ra-{tenant_a.hex[:6]}.example.com", credits_balance=50)
             t_b = Tenant(id=tenant_b, name="Route Tenant B", domain=f"rb-{tenant_b.hex[:6]}.example.com")
             u_a = User(
                 id=user_a_id,

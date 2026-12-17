@@ -1,25 +1,16 @@
 """
 DVT Talent AI — Critic Agent (Pydantic AI Version)
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, RunContext
 
+from services.sanitizer_service import sanitizer_service
+
 from .pydantic_config import AgentDeps, get_pydantic_model
 from .swarm_memory import query_memory_tree
 
-try:
-    from backend.services.sanitizer_service import sanitizer_service
-except ImportError:
-    from services.sanitizer_service import sanitizer_service  # pyrefly: ignore[missing-import]  # type: ignore
 
 class AuditResult(BaseModel):
     model_config = ConfigDict(extra="allow")

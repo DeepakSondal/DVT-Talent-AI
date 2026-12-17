@@ -8,11 +8,8 @@ last_mapped_at: 2026-10-18
 
 ## Tech Debt
 
-**Recursive Symlink Hack (`backend/backend` -> `.`):**
-- Issue: Inconsistent import styles (`from backend.xxx import ...` vs `from xxx import ...`) required creating a symlink `backend/backend` pointing to `.` and running `sh -c "ln -sfn . /app/backend && ..."` in Docker.
-- Files: `backend/backend`, `backend/Dockerfile:29`, `docker-compose.yml:60`.
-- Impact: In Python, importing a module under two names (`config` vs `backend.config`) creates two entries in `sys.modules`, which risks broken SQLAlchemy model registries and singleton divergence.
-- Fix approach: Standardize all internal imports to package imports (`backend.xxx`) or top-level imports consistently, set `PYTHONPATH` in environments, and delete the recursive symlink.
+**Recursive Symlink & Dual Import Shims (`backend.*` vs top-level) — RESOLVED:**
+- Status: Resolved. The recursive `backend/backend` symlink, `sys.modules["backend.*"]` shims, and `try: from backend.X except ImportError` fallbacks were removed; `backend/pytest.ini` uses `pythonpath = .` and `backend/tests/test_codebase_hygiene.py` enforces canonical top-level imports (`config`, `db`, `services`, `agents`, `api`).
 
 **Monolithic Frontend Components:**
 - Issue: Components such as `frontend/src/components/copilot/CopilotActionModal.tsx` (757 lines) and `frontend/src/app/dashboard/settings/page.tsx` (765 lines) inline massive amounts of UI, state, and API logic.
@@ -28,11 +25,8 @@ last_mapped_at: 2026-10-18
 
 ## Known Bugs
 
-**Circular Foreign Key Warning in Database Models:**
-- Symptoms: Emits SQLAlchemy warning: `SAWarning: Can't sort tables for DROP; an unresolvable foreign key dependency exists between tables: teams, users`.
-- Files: `backend/db/models.py:169` (`Team.manager_id -> users.id`) and `backend/db/models.py:190` (`User.team_id -> teams.id`).
-- Trigger: Database teardown or metadata reflection.
-- Fix approach: Add `use_alter=True, name="fk_teams_manager_id"` to the `Team.manager_id` foreign key definition.
+**Circular Foreign Key Warning in Database Models — RESOLVED:**
+- Status: Resolved. Both `Team.manager_id` (`fk_teams_manager_id`) and `User.team_id` (`fk_users_team_id`) in `backend/db/models.py` now set `use_alter=True`, and `backend/tests/test_codebase_hygiene.py` asserts zero `SAWarning` on `Base.metadata.create_all` / `drop_all`.
 
 ## Security Considerations
 

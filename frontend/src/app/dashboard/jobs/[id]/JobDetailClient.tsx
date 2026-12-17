@@ -9,7 +9,7 @@ import {
   Loader2, Mail, ExternalLink, Bot,
   Award, Target, ShieldCheck, CheckCircle2,
   AlertTriangle, Building2, Calendar, FileText,
-  Sparkles, ChevronRight
+  Sparkles, ChevronRight, Link2
 } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { jobsApi, candidatesApi, Job, Candidate } from "@/lib/api";
@@ -128,6 +128,26 @@ export function JobDetailClient({
         </Link>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {!isClosed && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="copy-public-job-link-btn"
+              onClick={() => {
+                const publicUrl = `${window.location.origin}/jobs/${encodeURIComponent(job.id)}`;
+                navigator.clipboard?.writeText(publicUrl).catch(() => {});
+                toast.success("Public Apply Link Copied!", {
+                  description: `Share ${publicUrl} on LinkedIn, X, or Slack.`,
+                });
+              }}
+              className="h-9 px-3.5 rounded-xl border-border text-xs font-semibold gap-1.5 whitespace-nowrap"
+            >
+              <Link2 className="w-3.5 h-3.5 text-primary" />
+              Copy Apply Link
+            </Button>
+          )}
+
           <Link href={`/dashboard/sourcing?job_id=${encodeURIComponent(job.id)}&title=${encodeURIComponent(job.title)}&skills=${encodeURIComponent((job.skills_required || []).join(", "))}&location=${encodeURIComponent(job.location || "")}`}>
             <Button size="sm" className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold gap-1.5 shadow-sm whitespace-nowrap">
               <Target className="w-3.5 h-3.5" />

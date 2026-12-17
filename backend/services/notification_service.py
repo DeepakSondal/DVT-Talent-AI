@@ -3,25 +3,15 @@ DVT Talent AI — Notification Service
 Handles system-to-recruiter alerts (e.g. Action Required, New Candidates).
 Uses the per-tenant SMTP settings if available, else falls back to system SMTP.
 """
-import sys
 import uuid
-
-if __name__.startswith("backend.services."):
-    sys.modules[__name__.replace("backend.services.", "services.")] = sys.modules[__name__]
-elif __name__.startswith("services."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 
 import structlog
 from jinja2 import Template
+from sqlalchemy import select
+
+from db.models import AsyncSessionLocal, Tenant, User
 
 from .email_service import email_service
-
-try:
-    from backend.db.models import AsyncSessionLocal, Tenant, User
-except ImportError:
-    from db.models import AsyncSessionLocal, Tenant, User  # pyrefly: ignore[missing-import]  # type: ignore
-from sqlalchemy import select
 
 log = structlog.get_logger(__name__)
 

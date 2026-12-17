@@ -11,7 +11,7 @@ from sqlalchemy import and_, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.routes.auth import User, get_current_user
-from db.models import Company, Job, UserRole, get_db
+from db.models import Company, Job, Tenant, UserRole, get_db
 
 router = APIRouter()
 
@@ -111,6 +111,54 @@ async def create_job(
             str(current_user.tenant_id),
         )
     return JobOut.model_validate(job)
+
+class PublicJobOut(BaseModel):
+    id: UUID
+    title: str
+    company_name: str
+    description: Optional[str] = None
+    requirements: Optional[str] = None
+    location: Optional[str] = None
+    remote: bool = False
+    salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
+    skills_required: List[str] = []
+    experience_years: Optional[int] = None
+    job_type: Optional[str] = "full-time"
+    created_at: datetime
+
+
+@router.get("/public/{job_id}", response_model=PublicJobOut)
+async def get_public_job(job_id: UUID, db: AsyncSession = Depends(get_db)):
+    """Unauthenticated public job view for shareable apply links (/jobs/[id]). Exposes zero private tenant PII."""
+    row = (
+        await db.execute(
+            select(Job, Company.name, Tenant.name)
+            .outerjoin(Company, Job.company_id == Company.id)
+            .outerjoin(Tenant, Job.tenant_id == Tenant.id)
+            .where(Job.id == job_id, Job.is_active.is_(True))
+        )
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Job posting not found or no longer active")
+
+    job, company_name, tenant_name = row[0], row[1], row[2]
+    return PublicJobOut(
+        id=job.id,
+        title=job.title,
+        company_name=str(company_name or tenant_name or "Hiring Organization"),
+        description=job.description,
+        requirements=job.requirements,
+        location=job.location,
+        remote=bool(job.remote),
+        salary_min=job.salary_min,
+        salary_max=job.salary_max,
+        skills_required=list(job.skills_required or []),
+        experience_years=job.experience_years,
+        job_type=job.job_type or "full-time",
+        created_at=job.created_at,
+    )
+
 
 @router.get("/{job_id}")
 async def get_job(job_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):

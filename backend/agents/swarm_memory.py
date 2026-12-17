@@ -1,10 +1,3 @@
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import hashlib
 import os
 from typing import Dict, List, Optional
@@ -17,10 +10,7 @@ from sqlalchemy import desc, select
 
 log = structlog.get_logger(__name__)
 
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
+from config import settings
 
 PINECONE_API_KEY = getattr(settings, "pinecone_api_key", "") or os.getenv("PINECONE_API_KEY", "")
 PINECONE_HOST = getattr(settings, "pinecone_host", "https://dvt-memory-tree.pinecone.io")

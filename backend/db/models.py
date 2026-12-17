@@ -2,16 +2,10 @@
 DVT Talent AI — Database Models
 Full PostgreSQL schema with SQLAlchemy async ORM
 """
-import sys
-
-if __name__.startswith("backend.db."):
-    sys.modules[__name__.replace("backend.db.", "db.")] = sys.modules[__name__]
-elif __name__.startswith("db."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import atexit
 import enum
 import os
+import sys
 import tempfile
 import uuid
 from datetime import datetime
@@ -37,11 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
-
+from config import settings
 
 # ── Engine & Session ────────────────────────────────────────────────────────
 # Fail fast — never silently fall back to in-memory SQLite in production.
