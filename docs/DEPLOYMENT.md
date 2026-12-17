@@ -46,7 +46,7 @@ DVT Talent AI provides two standardized container stacks:
 | Container Name | Service | Base Image | Role | Port Mapping |
 |---|---|---|---|---|
 | `dvt-proxy` | `proxy` | `caddy:alpine` | Automated TLS, compression, reverse proxy | `80:80`, `443:443` |
-| `dvt-frontend` | `frontend` | `node:18-alpine` | Next.js 15 App Router production bundle | `3000` (internal) |
+| `dvt-frontend` | `frontend` | `node:20-alpine` | Next.js 16 App Router production bundle | `3000` (internal) |
 | `dvt-api` | `api` | `python:3.11-slim` | FastAPI async API gateway | `8000` (internal) |
 | `dvt_db` | `postgres` | `postgres:16-alpine` | Production database (`dvt_talent`, volume `postgres_prod_data`, `vector` ext) | `5432` (internal) |
 | `dvt_redis` | `redis` | `redis:7-alpine` | Cache, Celery broker, WebSocket Pub/Sub | `6379` (internal) |

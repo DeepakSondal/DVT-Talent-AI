@@ -11,7 +11,7 @@ This guide provides step-by-step instructions for running **DVT Talent AI** on l
 | Component | Minimum Version | Recommended Version | Notes |
 |---|---|---|---|
 | **Python** | 3.11+ | 3.11.x or 3.12.x | Tested with Python 3.11 / 3.14 |
-| **Node.js** | 18.17+ | 20.x LTS | Recommended for Next.js 15 |
+| **Node.js** | 22.13+ | 22.x LTS | Next.js 16 runtime plus repository lint and Cloudflare tooling |
 | **npm** | 9.x+ | 10.x | Package manager |
 | **Git** | 2.30+ | Latest | Version control |
 | **Docker (Optional)** | 24.0+ | Latest | For containerized development |
@@ -23,8 +23,8 @@ This guide provides step-by-step instructions for running **DVT Talent AI** on l
 
 ### Step 2.1: Clone the Repository
 ```powershell
-git clone https://github.com/your-org/dvt-talent-ai.git
-cd dvt-talent-ai
+git clone https://github.com/DeepakSondal/DVT-Talent-AI.git
+cd DVT-Talent-AI
 ```
 
 ### Step 2.2: Backend Setup

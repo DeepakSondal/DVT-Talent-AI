@@ -3,9 +3,9 @@
   <p><strong>Dual-Sided AI Recruitment & Candidate Platform (v2.1)</strong></p>
   
   <p>
-    <img src="https://img.shields.io/badge/Pydantic_AI-1.94-FF6F00?style=for-the-badge&logo=pydantic&logoColor=white" />
-    <img src="https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=FastAPI&logoColor=white" />
-    <img src="https://img.shields.io/badge/Next.js-15.5-000000?style=for-the-badge&logo=next.js&logoColor=white" />
+    <img src="https://img.shields.io/badge/Pydantic_AI-2.78-FF6F00?style=for-the-badge&logo=pydantic&logoColor=white" />
+    <img src="https://img.shields.io/badge/FastAPI-0.116.1+-009688?style=for-the-badge&logo=FastAPI&logoColor=white" />
+    <img src="https://img.shields.io/badge/Next.js-16.4-000000?style=for-the-badge&logo=next.js&logoColor=white" />
     <img src="https://img.shields.io/badge/PostgreSQL-16%20Prod%20%7C%2015%20Staging%20(pgvector)-316192?style=for-the-badge&logo=postgresql&logoColor=white" />
     <img src="https://img.shields.io/badge/Redis-7%20Bus%20%26%20Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white" />
     <img src="https://img.shields.io/badge/Pytest-213%20Passed-brightgreen?style=for-the-badge" />
@@ -78,7 +78,7 @@
 
 ### Backend
 - **Framework:** FastAPI (Python 3.11+)
-- **Agent Framework:** Pydantic AI 1.94.0 with dynamic multi-model routing (Anthropic, Groq, OpenAI, Kimi, DeepSeek)
+- **Agent Framework:** Pydantic AI 2.78.0 with dynamic multi-model routing (Anthropic, Groq, OpenAI, Kimi, DeepSeek)
 - **Database ORM:** Async SQLAlchemy 2.0 with connection pooling
 - **Vector Search:** FastEmbed CPU ONNX + PostgreSQL pgvector (384 dimensions)
 - **Billing & MoR:** Dodo Payments SDK (`dodopayments`)
@@ -88,7 +88,7 @@
 - **Testing:** Pytest (213 passed, 3 skipped)
 
 ### Frontend
-- **Framework:** Next.js 15.5 App Router (React 18/19 & TypeScript)
+- **Framework:** Next.js 16.4 App Router (React 19 & TypeScript)
 - **Styling:** Tailwind CSS + Radix UI + Framer Motion
 - **State & Data Fetching:** TanStack React Query + Zustand
 - **Real-Time Telemetry:** WebSockets
