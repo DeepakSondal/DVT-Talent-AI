@@ -7,7 +7,7 @@
 
 ## 1. System Overview
 
-DVT Talent AI is an autonomous, dual-sided AI talent recruitment and candidate career enablement platform. The architecture couples a **Next.js 15 App Router** frontend with a high-performance **FastAPI async backend**, coordinating a 7-agent **Pydantic AI swarm** for recruiters and the **Career-Ops AI Engine** for job seekers.
+DVT Talent AI is an autonomous, dual-sided AI talent recruitment and candidate career enablement platform. The architecture couples a **Next.js 16 App Router** frontend with a high-performance **FastAPI async backend**, coordinating a 7-agent **Pydantic AI swarm** for recruiters and the **Career-Ops AI Engine** for job seekers.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -18,7 +18,7 @@ DVT Talent AI is an autonomous, dual-sided AI talent recruitment and candidate c
                    │                                  │
                    ▼ (/*)                             ▼ (/api/*, /ws/*)
 ┌─────────────────────────────────────┐  ┌───────────────────────────────┐
-│        NEXT.JS 15 WEB CLIENT        │  │     FASTAPI ASYNC API         │
+│        NEXT.JS 16 WEB CLIENT        │  │     FASTAPI ASYNC API         │
 ├──────────────────┬──────────────────┤  ├───────────────────────────────┤
 │ 💼 RECRUITER     │ 🎯 CANDIDATE     │  │ AUTH & IDENTITY:              │
 │ DASHBOARD        │ PORTAL           │  │ • Role-Aware JWT & Blacklist  │
@@ -70,7 +70,7 @@ DVT Talent AI is an autonomous, dual-sided AI talent recruitment and candidate c
   - Catch-all `/*`: Routed upstream to Next.js (`frontend:3000`).
 
 ### 2.2 Presentation & Frontend Layer (`frontend/`)
-- **Framework:** Next.js 15.5 App Router with React 18/19, Tailwind CSS, Framer Motion, and shadcn/ui.
+- **Framework:** Next.js 16.4 App Router with React 19, Tailwind CSS, Framer Motion, and shadcn/ui.
 - **Recruiter Dashboard (`/dashboard/*`):**
   - `/dashboard/sourcing`: Real-time talent discovery interface with pgvector semantic similarity.
   - `/dashboard/candidates`: Candidate pipeline with fit scores, resume views, and audit logs.

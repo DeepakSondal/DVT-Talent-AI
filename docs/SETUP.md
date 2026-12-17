@@ -7,7 +7,7 @@
 
 - **Local Development**:
   - Python 3.11+ / Python 3.14
-  - Node.js 18+ or 20+ LTS (with npm)
+  - Node.js 22.13+ LTS (with npm)
   - Git
   - *(Optional)* Docker Desktop & Redis
 - **Production VPS (Recommended Minimum)**:
@@ -22,8 +22,8 @@
 
 ### Step 1: Clone Repository
 ```powershell
-git clone https://github.com/yourorg/dvt-talent-ai.git
-cd dvt-talent-ai
+git clone https://github.com/DeepakSondal/DVT-Talent-AI.git
+cd DVT-Talent-AI
 ```
 
 ### Step 2: Backend Setup (FastAPI & Pydantic AI)
@@ -79,7 +79,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 ---
 
-### Step 3: Frontend Setup (Next.js 15 App Router)
+### Step 3: Frontend Setup (Next.js 16 App Router)
 
 In a separate terminal window:
 ```powershell
@@ -127,7 +127,7 @@ docker compose exec api python scripts/pilot_seed.py
 
 ### Services Launched:
 - `api`: FastAPI API server on port 8000
-- `frontend`: Next.js 15 web application on port 3000
+- `frontend`: Next.js 16 web application on port 3000
 - `postgres`: PostgreSQL 15 database with `pgvector` on port 5432
 - `redis`: Redis cache & event bus on port 6379
 
@@ -150,7 +150,7 @@ sudo systemctl enable --now docker
 
 ### 2. Clone & Configure
 ```bash
-git clone https://github.com/yourorg/dvt-talent-ai.git /opt/dvt-talent-ai
+git clone https://github.com/DeepakSondal/DVT-Talent-AI.git /opt/dvt-talent-ai
 cd /opt/dvt-talent-ai
 
 cp .env.example .env

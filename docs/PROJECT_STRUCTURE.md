@@ -25,7 +25,7 @@ dvt-talent-ai/
 
 ## 2. Backend Layout (`backend/`)
 
-Built with FastAPI, Pydantic AI 1.94, Async SQLAlchemy 2.0, Celery, and Redis.
+Built with FastAPI, Pydantic AI 2.78, Async SQLAlchemy 2.0, Celery, and Redis.
 
 ```
 backend/
@@ -106,11 +106,11 @@ backend/
 
 ## 3. Frontend Layout (`frontend/`)
 
-Built with Next.js 15.5 App Router, React 18/19, TypeScript, Tailwind CSS, TanStack React Query, and Zustand.
+Built with Next.js 16.4 App Router, React 19, TypeScript, Tailwind CSS, TanStack React Query, and Zustand.
 
 ```
 frontend/
-├── app/                        # Next.js 15 App Router pages & API routes
+├── app/                        # Next.js 16 App Router pages & API routes
 │   ├── (auth)/                 # Public auth routes (login, register, forgot-password)
 │   ├── (candidate)/            # Candidate Portal routes (/portal/*)
 │   │   ├── portal/             # Overview, 5D job matches, applications, STAR prep

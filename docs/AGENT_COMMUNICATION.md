@@ -1,6 +1,6 @@
 # DVT Talent AI — Agent Communication Fabric
 **Version:** 2.0.0 (October 2026)  
-**Agent Framework:** Pydantic AI 1.94.0  
+**Agent Framework:** Pydantic AI 2.78.0
 
 ---
 

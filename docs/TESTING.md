@@ -9,7 +9,7 @@ DVT Talent AI enforces automated test validation across both backend and fronten
 
 - **Backend Pytest Suite:** **213 passed, 3 skipped, 0 failed** in ~198s.
 - **Frontend Strict TypeScript:** **0 diagnostic errors** (`tsc --noEmit`).
-- **Next.js Production Build:** **30 application routes** compiled into static and optimized dynamic bundles via Next.js 15.5.
+- **Next.js Production Build:** **30 application routes** compiled into static and optimized dynamic bundles via Next.js 16.4.
 - **Database & Migration Integrity:** Multi-tenant composite indices and pgvector extension verified under test isolation.
 
 ---
@@ -70,7 +70,7 @@ venv\Scripts\python.exe -m pytest -v tests/test_workflow_fixes.py
 
 ## 3. Frontend Verification Suite
 
-Frontend verification validates static types, code formatting, and Next.js 15 production build readiness.
+Frontend verification validates static types, code formatting, and Next.js 16 production build readiness.
 
 ### Running Frontend Verification
 
@@ -91,7 +91,7 @@ npm run build
 
 - `npm run type-check`: Must complete with exit code 0 and zero TypeScript diagnostic errors.
 - `npm run lint`: Must pass all rules defined in `.eslintrc.json`.
-- `npm run build`: Must compile all 30 application routes successfully on Next.js 15.5.
+- `npm run build`: Must compile all 30 application routes successfully on Next.js 16.4.
 
 ---
 
