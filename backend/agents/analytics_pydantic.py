@@ -2,13 +2,6 @@
 DVT Talent AI — Analytics Agent (Pydantic AI Version)
 Generates high-level performance reports and conversion insights.
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 from typing import List
 
 from pydantic import BaseModel, ConfigDict, Field

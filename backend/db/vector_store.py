@@ -3,17 +3,11 @@ DVT Talent AI — Vector Store & Semantic Search Service
 Provides FastEmbed ONNX vector embeddings, batch processing, BM25 hybrid search,
 and native PostgreSQL pgvector storage with a local JSON fallback index.
 """
-import sys
-
-if __name__.startswith("backend.db."):
-    sys.modules[__name__.replace("backend.db.", "db.")] = sys.modules[__name__]
-elif __name__.startswith("db."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import importlib.util
 import json
 import os
 import re
+import sys
 import uuid
 from collections import Counter
 from typing import Any, Dict, List, Optional
@@ -28,10 +22,7 @@ FASTEMBED_AVAILABLE = importlib.util.find_spec("fastembed") is not None
 # Fallback Embedding Engine
 SENTENCE_TRANSFORMERS_AVAILABLE = importlib.util.find_spec("sentence_transformers") is not None
 
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
+from config import settings
 
 
 class VectorStore:
@@ -351,10 +342,8 @@ class VectorStore:
         Executes native cosine distance query on the Resume model.
         """
         from sqlalchemy import select
-        try:
-            from backend.db.models import Resume
-        except ImportError:
-            from db.models import Resume  # pyrefly: ignore[missing-import]  # type: ignore
+
+        from db.models import Resume
 
         query_vector = self.embed_text(query_text)
         try:

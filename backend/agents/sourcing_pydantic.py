@@ -4,13 +4,6 @@ Implements high-fidelity candidate discovery and integrity verification.
 Optimized with Freehire-inspired deterministic facet extraction, fingerprint deduplication,
 evidence-gated scoring, internal hybrid vector search, GitHub API, StackOverflow Tag API, and Serper Web signals.
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import asyncio
 import hashlib
 import json
@@ -23,21 +16,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, RunContext
 
 log = structlog.get_logger(__name__)
+from config import settings
+from services.resume_parser import ResumeParserService
+from services.sanitizer_service import sanitizer_service
+
 from .pydantic_config import AgentDeps, get_pydantic_model
 from .swarm_memory import _get_cache, _set_cache
-
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
-try:
-    from backend.services.resume_parser import ResumeParserService
-except ImportError:
-    from services.resume_parser import ResumeParserService  # pyrefly: ignore[missing-import]  # type: ignore
-try:
-    from backend.services.sanitizer_service import sanitizer_service
-except ImportError:
-    from services.sanitizer_service import sanitizer_service  # pyrefly: ignore[missing-import]  # type: ignore
 
 _LOCAL_SOURCING_CACHE: Dict[str, str] = {}
 
@@ -272,15 +256,12 @@ async def fast_hybrid_candidate_search(tenant_id: str, keywords: str, limit: int
     Fast deterministic-facet + hybrid vector search across internal candidates and indexed resumes.
     Strictly scoped to tenant_id.
     """
-    try:
-        from backend.db.models import AsyncSessionLocal, Candidate, Tenant
-        from backend.db.vector_store import vector_store
-    except ImportError:
-        from db.models import AsyncSessionLocal, Candidate, Tenant  # pyrefly: ignore[missing-import]  # type: ignore
-        from db.vector_store import vector_store  # pyrefly: ignore[missing-import]  # type: ignore
     import uuid
 
     from sqlalchemy import or_, select
+
+    from db.models import AsyncSessionLocal, Candidate, Tenant
+    from db.vector_store import vector_store
 
     tenant_uuid = None
     if tenant_id and tenant_id != "default":
@@ -549,18 +530,12 @@ async def _query_web_signals(deps: AgentDeps, query: str) -> str:
 
     import httpx
     import pybreaker
-    try:
-        from services.circuit_breaker import (
-            ProviderTransientError,
-            call_async_with_breaker,
-            serper_breaker,
-        )
-    except ImportError:
-        from backend.services.circuit_breaker import (  # type: ignore
-            ProviderTransientError,
-            call_async_with_breaker,
-            serper_breaker,
-        )
+
+    from services.circuit_breaker import (
+        ProviderTransientError,
+        call_async_with_breaker,
+        serper_breaker,
+    )
 
     async def _post_serper() -> httpx.Response:
         try:
@@ -735,10 +710,7 @@ async def synthesize_talent(jd: str, tenant_id: str) -> SourcingSynthesis:
         deps = AgentDeps(http_client=client, tenant_id=safe_tenant)
         prefetched = await prefetch_all_sourcing_signals(deps, safe_jd)
         safe_prefetched, _ = sanitizer_service.sanitize(prefetched or "")
-        try:
-            from services.circuit_breaker import call_async_with_breaker, llm_breaker
-        except ImportError:
-            from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+        from services.circuit_breaker import call_async_with_breaker, llm_breaker
         result = await call_async_with_breaker(
             llm_breaker,
             sourcing_agent.run,

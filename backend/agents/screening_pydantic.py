@@ -3,26 +3,16 @@ DVT Talent AI — Screening Agent (Pydantic AI Version)
 Generates structured interview screening guides and questions with expected answers
 directly from a Job Description (JD).
 """
-import sys
-
-if __name__.startswith("backend.agents."):
-    sys.modules[__name__.replace("backend.agents.", "agents.")] = sys.modules[__name__]
-elif __name__.startswith("agents."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent
 
+from config import settings
+from services.sanitizer_service import sanitizer_service
+
 from .pydantic_config import AgentDeps, get_pydantic_model
 
-try:
-    from backend.config import settings
-    from backend.services.sanitizer_service import sanitizer_service
-except ImportError:
-    from config import settings  # pyrefly: ignore[missing-import]  # type: ignore
-    from services.sanitizer_service import sanitizer_service  # pyrefly: ignore[missing-import]  # type: ignore
 
 class ScreeningQuestion(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -98,10 +88,7 @@ async def generate_screening_guide(
     prompt_parts.append(f"Job Description:\n{safe_job_description}")
     prompt = "\n\n".join(prompt_parts)
 
-    try:
-        from services.circuit_breaker import call_async_with_breaker, llm_breaker
-    except ImportError:
-        from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+    from services.circuit_breaker import call_async_with_breaker, llm_breaker
 
     if deps:
         result = await call_async_with_breaker(
@@ -178,10 +165,7 @@ async def generate_interview_prep_cards(
     """Generate 5 PII-safe, role-specific STAR interview flashcards for a candidate."""
     import re
 
-    try:
-        from backend.services.pii_service import PIIRedactionService
-    except ImportError:
-        from services.pii_service import PIIRedactionService  # pyrefly: ignore[missing-import]  # type: ignore
+    from services.pii_service import PIIRedactionService
 
     effective_tenant = str((getattr(deps, "tenant_id", None) if deps is not None else tenant_id) or "").strip()
     if not effective_tenant or effective_tenant.lower() == "default":
@@ -226,10 +210,7 @@ async def generate_interview_prep_cards(
 
     prompt = "\n\n".join(prompt_parts)
 
-    try:
-        from services.circuit_breaker import call_async_with_breaker, llm_breaker
-    except ImportError:
-        from backend.services.circuit_breaker import call_async_with_breaker, llm_breaker  # type: ignore
+    from services.circuit_breaker import call_async_with_breaker, llm_breaker
 
     if deps is not None:
         result = await call_async_with_breaker(

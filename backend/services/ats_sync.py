@@ -12,10 +12,7 @@ import httpx
 import structlog
 from openai import AsyncOpenAI
 
-try:
-    from backend.config import settings
-except ImportError:
-    from config import settings
+from config import settings
 
 log = structlog.get_logger(__name__)
 

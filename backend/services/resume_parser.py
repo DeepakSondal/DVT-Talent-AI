@@ -2,13 +2,6 @@
 DVT Talent AI — Multi-Format Resume Parser & Document Service
 Extracts full text and structured career data from PDF, DOCX, and TXT resumes.
 """
-import sys
-
-if __name__.startswith("backend.services."):
-    sys.modules[__name__.replace("backend.services.", "services.")] = sys.modules[__name__]
-elif __name__.startswith("services."):
-    sys.modules["backend." + __name__] = sys.modules[__name__]
-
 import io
 import os
 import re
@@ -324,10 +317,7 @@ class ResumeParserService:
         clean_text = cls._clean_text(text)
         clean_text = _strip_script_tags(clean_text)
         try:
-            try:
-                from services.sanitizer_service import sanitizer_service
-            except ImportError:
-                from backend.services.sanitizer_service import sanitizer_service
+            from services.sanitizer_service import sanitizer_service
             sanitized_result = sanitizer_service.sanitize(clean_text)
             clean_text = sanitized_result[0] if isinstance(sanitized_result, tuple) else sanitized_result
         except Exception as exc:
