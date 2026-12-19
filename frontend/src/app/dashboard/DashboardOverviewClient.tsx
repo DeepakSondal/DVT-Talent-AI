@@ -335,7 +335,7 @@ export function DashboardOverviewClient({ initialData = null }: { initialData?: 
             </div>
 
             {/* Recruiter Daily Briefing */}
-            <RecruiterBriefing />
+            <RecruiterBriefing hoursSaved={stats.hours} candidateCount={stats.candidates} />
 
             {/* Quick Navigation Cards */}
             <div className="space-y-3">

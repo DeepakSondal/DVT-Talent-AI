@@ -204,3 +204,45 @@ async def test_public_job_endpoint_exposes_active_job_without_auth_and_hides_ina
 
         res_closed = await client.get(f"/api/v1/jobs/public/{inactive_job.id}")
         assert res_closed.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_tenants_me_and_billing_credits_plan_name_parity(billing_db):
+    from types import SimpleNamespace
+
+    from api.routes.auth import get_current_user
+    from api.routes.billing import router as billing_router
+    from api.routes.tenants import router as tenants_router
+
+    async with billing_db() as session:
+        await bs.seed_default_subscription_plans(session)
+        growth_id = bs.DEFAULT_SUBSCRIPTION_PLANS[1]["id"]
+        free_t = Tenant(id=uuid.uuid4(), name="Free Co", domain="free.test", subscription_plan="starter", credits_balance=50)
+        legacy_ent_t = Tenant(id=uuid.uuid4(), name="Ent Co", domain="ent.test", subscription_plan="enterprise", credits_balance=100)
+        linked_growth_t = Tenant(id=uuid.uuid4(), name="Growth Co", domain="g.test", subscription_plan_id=growth_id, credits_balance=1000)
+        session.add_all([free_t, legacy_ent_t, linked_growth_t])
+        await session.commit()
+
+    async def _check_pair(tid: uuid.UUID, expected_plan: str):
+        app = FastAPI()
+        app.include_router(tenants_router, prefix="/api/v1/tenants")
+        app.include_router(billing_router, prefix="/api/v1/billing")
+
+        async def _override_db():
+            async with billing_db() as s:
+                yield s
+
+        app.dependency_overrides[get_db] = _override_db
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id=uuid.uuid4(), tenant_id=tid, role="admin", is_superadmin=False
+        )
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            t_res = await client.get("/api/v1/tenants/me")
+            b_res = await client.get("/api/v1/billing/credits")
+            assert t_res.status_code == 200 and b_res.status_code == 200
+            assert t_res.json()["plan"] == expected_plan
+            assert b_res.json()["plan"] == expected_plan
+
+    await _check_pair(free_t.id, "Free")
+    await _check_pair(legacy_ent_t.id, "Enterprise")
+    await _check_pair(linked_growth_t.id, "Growth")

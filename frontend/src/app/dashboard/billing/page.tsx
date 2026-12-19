@@ -450,24 +450,37 @@ export default function BillingPage() {
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {plans.filter(p => p.is_one_time).map((plan) => (
-                  <Card key={plan.id} className="p-8 bg-white border-border shadow-xl hover:border-blue-500/30 transition-colors duration-150 rounded-[2rem] flex items-center justify-between group">
-                      <div className="space-y-1">
-                          <p className="text-[10px] font-black font-semibold text-blue-600">{plan.name}</p>
+                  <Card
+                    key={plan.id}
+                    data-testid="credit-topup-card"
+                    className="p-6 bg-card text-foreground border border-border shadow-sm hover:border-primary/40 transition-colors duration-150 rounded-2xl flex items-center justify-between gap-4 group"
+                  >
+                      <div className="space-y-1 min-w-0">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{plan.name}</p>
                           <div className="flex items-baseline gap-2">
-                              <span className="text-3xl font-black break-words">{plan.credits_per_month.toLocaleString()}</span>
-                              <span className="text-xs font-bold text-slate-400">Credits</span>
+                              <span className="text-3xl font-black text-foreground break-words">{plan.credits_per_month.toLocaleString()}</span>
+                              <span className="text-xs font-semibold text-muted-foreground">Credits</span>
                           </div>
+                          <p className="text-[11px] text-muted-foreground">Never expires • Stacks with any plan</p>
                       </div>
-                      <div className="flex items-center gap-4">
-                          <span className="text-xl font-black break-words">${Math.floor(plan.price_usd_cents / 100)}</span>
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                          <span className="text-2xl font-black text-foreground">${Math.floor(plan.price_usd_cents / 100)}</span>
                           <Button 
                             onClick={() => handleUpgrade(plan.id)}
                             disabled={checkingOut !== null}
-                            variant="secondary" 
-                            size="icon" 
-                            className="h-12 w-12 rounded-xl bg-slate-900 text-white hover:bg-black group-hover:scale-110 transition-colors duration-150"
+                            variant="primary"
+                            size="sm"
+                            aria-label={`Buy ${plan.name} for $${Math.floor(plan.price_usd_cents / 100)}`}
+                            className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
                           >
-                            {checkingOut?.startsWith(`${plan.id}:`) ? <RefreshCcw className="w-4 h-4 animate-spin" /> : <ArrowUpRight className="w-4 h-4" />}
+                            {checkingOut?.startsWith(`${plan.id}:`) ? (
+                              <RefreshCcw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <span>Buy Pack</span>
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </>
+                            )}
                           </Button>
                       </div>
                   </Card>
@@ -486,38 +499,40 @@ export default function BillingPage() {
               <div className="overflow-x-auto">
                   <table className="w-full text-left">
                       <thead>
-                          <tr className="bg-slate-50/50 border-b border-border/50">
-                              <th className="p-6 text-[10px] font-black font-semibold text-slate-500">Operation</th>
-                              <th className="p-6 text-[10px] font-black font-semibold text-slate-500">Vector</th>
-                              <th className="p-6 text-[10px] font-black font-semibold text-slate-500 text-right">Magnitude</th>
-                              <th className="p-6 text-[10px] font-black font-semibold text-slate-500 text-right">Timestamp</th>
+                          <tr className="bg-muted/40 border-b border-border">
+                              <th className="p-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Operation</th>
+                              <th className="p-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Vector</th>
+                              <th className="p-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">Magnitude</th>
+                              <th className="p-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">Timestamp</th>
                           </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-border">
                           {status?.transactions?.map((tx) => (
-                              <tr key={tx.id} className="hover:bg-slate-50/50 transition-colors">
-                                  <td className="p-6">
-                                      <p className="text-sm font-black text-slate-900 tracking-tight">{tx.description}</p>
+                              <tr key={tx.id} className="hover:bg-muted/30 transition-colors">
+                                  <td className="p-5">
+                                      <p className="text-sm font-bold text-foreground tracking-tight">{tx.description}</p>
                                   </td>
-                                  <td className="p-6">
+                                  <td className="p-5">
                                       <Badge className={cn(
-                                          "font-black font-semibold text-[9px]",
-                                          tx.type === "credit" ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-red-50 text-red-600 border-red-100"
+                                          "font-bold uppercase text-[10px]",
+                                          tx.type === "credit"
+                                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                            : "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30"
                                       )}>
                                           {tx.type}
                                       </Badge>
                                   </td>
-                                  <td className={cn("p-6 text-right font-black", tx.type === "credit" ? "text-emerald-600" : "text-red-600")}>
+                                  <td className={cn("p-5 text-right font-bold", tx.type === "credit" ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
                                       {tx.type === "credit" ? "+" : "-"}{Math.abs(tx.amount).toLocaleString()}
                                   </td>
-                                  <td className="p-6 text-right text-[10px] font-black text-slate-400">
+                                  <td className="p-5 text-right text-xs font-medium text-muted-foreground">
                                       {new Date(tx.created_at).toLocaleDateString()}
                                   </td>
                               </tr>
                           ))}
                           {(!status?.transactions || status.transactions.length === 0) && (
                               <tr>
-                                  <td colSpan={4} className="p-20 text-center text-xs font-semibold text-slate-400">
+                                  <td colSpan={4} className="p-16 text-center text-xs font-semibold text-muted-foreground">
                                       No ledger entries found.
                                   </td>
                               </tr>
