@@ -31,7 +31,7 @@ class TenantOut(BaseModel):
     logo_url: Optional[str] = None
     industry: Optional[str] = None
     address: Optional[str] = None
-    is_active: bool = True
+    is_active: Optional[bool] = True
     onboarded: Optional[bool] = False
     plan: Optional[str] = "Free"
     sender_name: Optional[str] = None
