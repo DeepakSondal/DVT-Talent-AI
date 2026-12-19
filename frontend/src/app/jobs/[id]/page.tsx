@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Building2,
 } from "lucide-react";
+import { InstantFitCheckWidget } from "@/components/jobs/InstantFitCheckWidget";
 
 interface PublicJobData {
   id: string;
@@ -143,7 +144,7 @@ export default async function PublicJobPage({
               className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Check 5D Fit &amp; Apply</span>
+              <span>Instant Fit Check &amp; Apply</span>
             </Link>
           </div>
         </div>
@@ -212,15 +213,22 @@ export default async function PublicJobPage({
               className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/20 hover:bg-primary/90 transition-colors"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Check My 5D Fit &amp; Apply Free</span>
+              <span>Instant Fit Check &amp; Apply Free</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              100% free for candidates • Employer Privacy Shield included
+              100% free for candidates • HonestMatch Zero-Fabrication &amp; Privacy Shield
             </span>
           </div>
         </section>
+
+        {/* Interactive Pre-Signup Instant Fit Check Widget */}
+        <InstantFitCheckWidget
+          jobId={job.id}
+          jobTitle={job.title}
+          companyName={job.company_name}
+        />
 
         {/* Description & Requirements */}
         <section className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm space-y-6">

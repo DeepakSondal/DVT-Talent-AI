@@ -23,6 +23,7 @@ import {
 import { GoogleIcon as Google, GithubIcon as Github } from "@/components/ui/BrandIcons";
 import { authApi } from "@/lib/api";
 import { resolveSocialAuthUrl } from "@/services/auth.service";
+import { getPendingJobId } from "@/lib/pendingJob";
 import type { AuthResponse } from "@/types";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -61,7 +62,10 @@ function resolvePostLoginRoute(
       : null;
 
   if (normalizedRole === "candidate") {
-    return safeFrom && safeFrom.startsWith("/portal") ? safeFrom : serverRedirect || "/portal";
+    if (safeFrom && safeFrom.startsWith("/portal")) return safeFrom;
+    const pendingJob = getPendingJobId();
+    if (pendingJob) return `/portal/jobs?job_id=${encodeURIComponent(pendingJob)}`;
+    return serverRedirect || "/portal";
   }
   if (safeFrom && !safeFrom.startsWith("/portal")) {
     if (safeFrom.startsWith("/dashboard/monitoring") && !res?.is_superadmin) {

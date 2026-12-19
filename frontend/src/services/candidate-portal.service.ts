@@ -97,6 +97,7 @@ export interface TailoredResumeAdvice {
   job_title: string;
   company_name: string;
   ats_score: number;
+  matched_keywords?: string[];
   missing_keywords: string[];
   suggested_bullet_enhancements: Array<{
     original_pattern: string;
@@ -104,6 +105,8 @@ export interface TailoredResumeAdvice {
     rationale: string;
   }>;
   zero_fabrication_audit: string;
+  tailoring_mode?: "ai" | "deterministic_fallback" | string;
+  daily_ai_remaining?: number | null;
 }
 
 export const candidatePortalService = {

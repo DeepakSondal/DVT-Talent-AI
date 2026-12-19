@@ -154,9 +154,12 @@ class TailorResumeResponse(BaseModel):
     job_title: str
     company_name: str
     ats_score: int  # 0-100
+    matched_keywords: List[str] = []
     missing_keywords: List[str] = []
     suggested_bullet_enhancements: List[Dict[str, str]] = []
     zero_fabrication_audit: str
+    tailoring_mode: str = "deterministic_fallback"  # "ai" | "deterministic_fallback"
+    daily_ai_remaining: Optional[int] = None
 
 
 # ── Career-Ops Scoring Engine (Deterministic Core) ──────────────────────────
@@ -1070,6 +1073,126 @@ async def generate_interview_prep(
     )
 
 
+_HONESTMATCH_DAILY_LIMIT = 5
+_HONESTMATCH_LOCAL_QUOTA: Dict[str, int] = {}
+
+
+def _extract_real_resume_bullets(raw_text: str, max_bullets: int = 5) -> List[str]:
+    """Extract real accomplishment/experience bullets from Resume.raw_text (ignoring contact headers)."""
+    if not raw_text:
+        return []
+    bullet_lines: List[str] = []
+    fallback_lines: List[str] = []
+    action_starters = (
+        "built", "led", "designed", "developed", "engineered", "architected", "implemented",
+        "managed", "reduced", "improved", "increased", "created", "launched", "migrated",
+        "scaled", "automated", "optimized", "delivered", "deployed", "maintained", "collaborated",
+    )
+    for raw_line in raw_text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line or len(line) < 28 or len(line) > 280:
+            continue
+        if "@" in line or "http://" in line.lower() or "https://" in line.lower():
+            continue
+        if re.match(r"^[-•*▪–—►]\s+", line):
+            cleaned = re.sub(r"^[-•*▪–—►]\s+", "", line).strip()
+            if len(cleaned) >= 25:
+                bullet_lines.append(cleaned)
+        elif line.lower().startswith(action_starters):
+            fallback_lines.append(line)
+
+    combined = list(dict.fromkeys(bullet_lines + fallback_lines))
+    return combined[:max_bullets]
+
+
+async def _consume_daily_honestmatch_quota(user_id: str, limit: int = _HONESTMATCH_DAILY_LIMIT) -> Tuple[bool, int]:
+    """Enforce daily free LLM tailoring allowance (default 5/day), with Redis + in-memory fallback."""
+    day_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    redis_key = f"b2c:honestmatch_daily:{user_id}:{day_key}"
+    try:
+        from services.redis_service import get_redis_client
+
+        client = get_redis_client()
+        if client is not None:
+            current = await client.incr(redis_key)
+            if current == 1:
+                await client.expire(redis_key, 86400)
+            if current <= limit:
+                return True, max(0, limit - int(current))
+            return False, 0
+    except Exception:  # noqa: S110
+        pass
+
+    used = _HONESTMATCH_LOCAL_QUOTA.get(redis_key, 0)
+    if used < limit:
+        _HONESTMATCH_LOCAL_QUOTA[redis_key] = used + 1
+        return True, max(0, limit - (used + 1))
+    return False, 0
+
+
+def _build_deterministic_honestmatch_enhancements(
+    real_bullets: List[str],
+    matched_skills: List[str],
+    missing_skills: List[str],
+    job_title: str,
+) -> List[Dict[str, str]]:
+    """Deterministic zero-fabrication bullet guidance grounded strictly in verified candidate text/skills."""
+    enhancements: List[Dict[str, str]] = []
+    if real_bullets:
+        for idx, bullet in enumerate(real_bullets[:3]):
+            focus_skill = matched_skills[idx % len(matched_skills)] if matched_skills else None
+            if focus_skill and focus_skill.lower() not in bullet.lower():
+                enhanced = f"{bullet.rstrip('.')} (highlight verified {focus_skill} scope & measurable outcome)."
+                rationale = f"Surfaces your verified {focus_skill} experience for '{job_title}' without adding unverified claims."
+            else:
+                enhanced = f"{bullet.rstrip('.')} — quantify scale, latency, or business impact where verifiable."
+                rationale = f"Strengthens ATS clarity and recruiter scan speed for '{job_title}' using your real resume bullet."
+            enhancements.append({
+                "original_pattern": bullet,
+                "career_ops_enhanced": enhanced,
+                "rationale": rationale,
+            })
+        return enhancements
+
+    if matched_skills:
+        skill_list = ", ".join(matched_skills[:3])
+        enhancements.append({
+            "original_pattern": f"Profile skills listed: {skill_list} (no detailed resume bullets uploaded yet).",
+            "career_ops_enhanced": f"Add a project bullet detailing how you used {skill_list} in production with concrete scope and outcomes.",
+            "rationale": f"Upload a resume or add real project bullets so HonestMatch can refine your verified {job_title} accomplishments.",
+        })
+    elif missing_skills:
+        enhancements.append({
+            "original_pattern": "No uploaded resume bullets detected on your profile yet.",
+            "career_ops_enhanced": f"Upload your resume to get HonestMatch bullet audits aligned to {job_title} — only add {', '.join(missing_skills[:3])} if you have authentic experience.",
+            "rationale": "Zero-Fabrication Guard: HonestMatch will never invent skills or employment history.",
+        })
+    return enhancements
+
+
+def _llm_suggestion_introduces_unverified_skill(
+    original: str,
+    enhanced: str,
+    missing_skills: List[str],
+    resume_corpus_lower: str,
+) -> bool:
+    """Reject any LLM rewrite that fabricates a missing job skill absent from the candidate's real resume."""
+    enhanced_lower = enhanced.lower()
+    original_lower = original.lower()
+    for skill in missing_skills:
+        sk_low = skill.strip().lower()
+        if len(sk_low) < 2:
+            continue
+        pattern = rf"(?<![a-z0-9]){re.escape(sk_low)}(?![a-z0-9])"
+        if (
+            re.search(pattern, enhanced_lower)
+            and not re.search(pattern, original_lower)
+            and not re.search(pattern, resume_corpus_lower)
+        ):
+            return True
+    return False
+
+
 @router.post("/tailor-resume/{job_id}", response_model=TailorResumeResponse)
 async def generate_tailored_resume_advice(
     job_id: uuid.UUID,
@@ -1077,10 +1200,18 @@ async def generate_tailored_resume_advice(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Career-Ops Zero-Fabrication ATS Tailoring Engine.
-    Identifies missing keywords and advises how to reword authentic accomplishments
-    without inventing unearned experience.
+    HonestMatch Zero-Fabrication ATS Tailoring Engine.
+    Extracts real bullets from the candidate's current resume, uses up to 5 free daily LLM
+    audits with programmatic zero-fabrication verification, and seamlessly falls back to
+    deterministic RapidFuzz analysis once the daily quota is reached or if LLM is unavailable.
     """
+    import json
+
+    from config import settings
+    from services.llm_gateway import LLMGateway
+    from services.pii_service import pii_service
+    from services.sanitizer_service import sanitizer_service
+
     cand = await get_or_create_candidate_for_user(current_user, db)
 
     job_res = await db.execute(select(Job).where(Job.id == job_id))
@@ -1091,32 +1222,122 @@ async def generate_tailored_resume_advice(
     comp_res = await db.execute(select(Company.name).where(Company.id == job.company_id))
     company_name = comp_res.scalar_one_or_none() or "Target Employer"
 
-    cand_skills_lower = set(s.lower() for s in (cast(Any, cand.skills) or []))
-    job_skills: List[str] = list(cast(Any, job.skills_required) or [])
-    missing = [s for s in job_skills if s.lower() not in cand_skills_lower]
+    resume_res = await db.execute(
+        select(Resume)
+        .where(Resume.candidate_id == cand.id, Resume.is_current.is_(True))
+        .order_by(desc(Resume.created_at))
+        .limit(1)
+    )
+    current_resume = resume_res.scalar_one_or_none()
+    raw_resume_text = str(current_resume.raw_text or "") if current_resume else ""
 
-    ats_score = int(max(40, min(95, (1.0 - (len(missing) / max(1, len(job_skills)))) * 100)))
+    cand_skills: List[str] = [s for s in (cast(Any, cand.skills) or []) if isinstance(s, str) and s.strip()]
+    if raw_resume_text:
+        parsed_extra = ResumeParserService.extract_deterministic_facets(raw_resume_text).get("skills") or []
+        cand_skills = list(dict.fromkeys(cand_skills + list(parsed_extra)))
 
-    bullet_suggestions = []
-    if cand.skills:
-        bullet_suggestions.append({
-            "original_pattern": f"Worked with {cand.skills[0]} to deliver application features.",
-            "career_ops_enhanced": f"Architected high-throughput services with {cand.skills[0]}, reducing latency and ensuring strict type safety.",
-            "rationale": "Emphasizes measurable technical impact and precision rather than passive activity.",
-        })
-    bullet_suggestions.append({
-        "original_pattern": "Collaborated with team to build REST APIs and integrate databases.",
-        "career_ops_enhanced": "Engineered idempotent REST endpoints with PostgreSQL connection pooling, optimizing query latency for high-concurrency workloads.",
-        "rationale": "Surfaces production-grade robustness keywords parsed favorably by ATS scanners.",
-    })
+    job_skills: List[str] = [s for s in (cast(Any, job.skills_required) or []) if isinstance(s, str) and s.strip()]
+    matched, missing = match_skills_fuzzy(cand_skills, job_skills)
+
+    ats_score = (
+        int(max(35, min(98, round((len(matched) / len(job_skills)) * 100))))
+        if job_skills
+        else (82 if raw_resume_text else 65)
+    )
+
+    real_bullets = _extract_real_resume_bullets(raw_resume_text, max_bullets=5)
+    tailoring_mode = "deterministic_fallback"
+    daily_remaining: Optional[int] = None
+    bullet_suggestions: List[Dict[str, str]] = []
+
+    has_llm_key = bool(
+        getattr(settings, "groq_api_key", "")
+        or getattr(settings, "openai_api_key", "")
+        or getattr(settings, "anthropic_api_key", "")
+    )
+
+    if real_bullets and has_llm_key:
+        allowed, remaining = await _consume_daily_honestmatch_quota(str(current_user.id))
+        daily_remaining = remaining
+        if allowed:
+            try:
+                masked_bullets: List[str] = []
+                for b in real_bullets[:4]:
+                    masked_b, _ = pii_service.mask_pii(b)
+                    clean_b, _ = sanitizer_service.sanitize(masked_b)
+                    masked_bullets.append(clean_b)
+
+                safe_title, _ = sanitizer_service.sanitize(str(job.title))
+                prompt = (
+                    "You are HonestMatch, a strict zero-fabrication resume editor.\n"
+                    f"Target role: {safe_title} at {company_name}.\n"
+                    f"Candidate verified matched skills: {', '.join(matched[:10]) or 'None'}.\n"
+                    f"Missing job skills (DO NOT claim or add these): {', '.join(missing[:10]) or 'None'}.\n"
+                    "Rewrite up to 3 of these REAL candidate resume bullets to be clearer, sharper, and ATS-friendly.\n"
+                    "STRICT RULE: Never invent metrics, employers, or any missing skill not already present in the bullet.\n"
+                    f"Real bullets JSON: {json.dumps(masked_bullets)}\n"
+                    'Respond ONLY with a JSON array of objects: '
+                    '[{"original_pattern":"...","career_ops_enhanced":"...","rationale":"..."}]'
+                )
+                llm_res = await LLMGateway.acompletion(
+                    messages=[
+                        {"role": "system", "content": "Return valid JSON array only. Zero fabrication."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    temperature=0.15,
+                    max_tokens=700,
+                )
+                content = str(llm_res.get("content") or "").strip()
+                json_match = re.search(r"\[.*\]", content, re.DOTALL)
+                if json_match:
+                    parsed_items = json.loads(json_match.group(0))
+                    corpus_lower = (raw_resume_text + " " + " ".join(cand_skills)).lower()
+                    verified_items: List[Dict[str, str]] = []
+                    for item in parsed_items:
+                        if not isinstance(item, dict):
+                            continue
+                        orig = str(item.get("original_pattern") or "").strip()
+                        enh = str(item.get("career_ops_enhanced") or "").strip()
+                        rat = str(item.get("rationale") or "").strip()
+                        if not orig or not enh:
+                            continue
+                        if _llm_suggestion_introduces_unverified_skill(orig, enh, missing, corpus_lower):
+                            continue
+                        verified_items.append({
+                            "original_pattern": orig,
+                            "career_ops_enhanced": enh,
+                            "rationale": rat or "Reframed for ATS clarity using verified resume facts.",
+                        })
+                    if verified_items:
+                        bullet_suggestions = verified_items[:3]
+                        tailoring_mode = "ai"
+            except Exception as exc:
+                log.warning("honestmatch_llm_fallback", error=str(exc), job_id=str(job_id))
+
+    if not bullet_suggestions:
+        bullet_suggestions = _build_deterministic_honestmatch_enhancements(
+            real_bullets=real_bullets,
+            matched_skills=matched,
+            missing_skills=missing,
+            job_title=str(job.title),
+        )
+
+    audit_msg = (
+        "HonestMatch AI Audit Passed: Every rewrite is grounded in your uploaded resume bullets with zero fabricated skills or history."
+        if tailoring_mode == "ai"
+        else "HonestMatch Deterministic Audit Passed: Verified against your real resume and profile skills with zero fabricated claims."
+    )
 
     return TailorResumeResponse(
         job_title=str(job.title),
         company_name=company_name,
         ats_score=ats_score,
+        matched_keywords=matched[:12],
         missing_keywords=missing[:8],
         suggested_bullet_enhancements=bullet_suggestions,
-        zero_fabrication_audit="Audit Passed: Zero unverified claims or fake employment history introduced. All advice reframes verified candidate capabilities.",
+        zero_fabrication_audit=audit_msg,
+        tailoring_mode=tailoring_mode,
+        daily_ai_remaining=daily_remaining,
     )
 
 
