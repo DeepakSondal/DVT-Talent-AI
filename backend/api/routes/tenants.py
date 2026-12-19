@@ -33,7 +33,7 @@ class TenantOut(BaseModel):
     address: Optional[str] = None
     is_active: bool = True
     onboarded: Optional[bool] = False
-    plan: Optional[str] = "starter"
+    plan: Optional[str] = "Free"
     sender_name: Optional[str] = None
     sender_email: Optional[str] = None
     sender_verified: Optional[bool] = False
@@ -73,7 +73,12 @@ async def get_my_tenant(
     
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
-    return tenant
+    from services.billing_service import resolve_tenant_plan_name
+
+    resolved_plan = await resolve_tenant_plan_name(tenant, db)
+    out = TenantOut.model_validate(tenant)
+    out.plan = resolved_plan
+    return out
 
 @router.patch("/me", response_model=TenantOut)
 async def update_my_tenant(
@@ -103,7 +108,12 @@ async def update_my_tenant(
     
     await db.commit()
     await db.refresh(tenant)
-    return tenant
+    from services.billing_service import resolve_tenant_plan_name
+
+    resolved_plan = await resolve_tenant_plan_name(tenant, db)
+    out = TenantOut.model_validate(tenant)
+    out.plan = resolved_plan
+    return out
 
 @router.get("/team", response_model=List[TeamMemberOut])
 async def get_team_members(

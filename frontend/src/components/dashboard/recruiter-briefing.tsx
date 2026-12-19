@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { motion } from "framer-motion";
 import {
     Activity, ShieldCheck, Database, CheckCircle2, ArrowRight,
@@ -24,25 +24,35 @@ interface BriefingItem {
     color: "blue" | "emerald" | "purple" | "amber";
 }
 
-export function RecruiterBriefing() {
-    const [briefings] = useState<BriefingItem[]>([
+interface RecruiterBriefingProps {
+    hoursSaved?: number;
+    candidateCount?: number;
+}
+
+export function RecruiterBriefing({ hoursSaved = 0, candidateCount }: RecruiterBriefingProps) {
+    const safeHours = Number.isFinite(hoursSaved) ? Math.max(0, Math.round(hoursSaved)) : 0;
+    const estimatedBudgetSaved = safeHours * 65;
+    const safeCandidates = typeof candidateCount === "number" ? candidateCount : 0;
+
+    const briefings: BriefingItem[] = [
         {
             id: "b_1",
             type: "REDISCOVERY",
-            title: "3 Candidates Rediscovered in Talent Vault",
-            description: "Matching newly opened 'Staff Cloud Architect' JD parameters from candidates existing in your internal ATS.",
+            title: safeCandidates > 0
+                ? `${safeCandidates} Active Candidates Indexed in Talent Vault`
+                : "Talent Vault Ready for Internal Rediscovery",
+            description: "Hybrid vector + RapidFuzz rediscovery surfaces silver medalists from your internal ATS at 0 AI credits.",
             badge: "ATS Rediscovery Active",
-            actionLabel: "View Rediscovered Talent",
-            actionHref: "/dashboard/candidates?filter=rediscovered",
-            savings: "Saved $450 in Sourcing Credits",
+            actionLabel: "View Talent Vault",
+            actionHref: "/dashboard/candidates",
             color: "emerald"
         },
         {
             id: "b_2",
             type: "APPROVAL",
-            title: "3 Candidate Recommendations Awaiting Sign-off",
-            description: "High confidence (>88%) matches require Human-in-the-Loop review before launching sequence.",
-            badge: "Approval Queue (3)",
+            title: "Human-in-the-Loop Approval Queue",
+            description: "Review AI-drafted outreach sequences and candidate shortlists before any external email is sent.",
+            badge: "HITL Governance",
             actionLabel: "Open Approvals Workspace",
             actionHref: "/dashboard/approvals",
             color: "blue"
@@ -50,14 +60,14 @@ export function RecruiterBriefing() {
         {
             id: "b_3",
             type: "COMPLIANCE",
-            title: "EEOC 4/5ths Rule & NYC LL144 Passed",
-            description: "Selection ratios for active outreach sequences evaluated. Adverse impact score is zero across all demographic groups.",
-            badge: "Audit Clean",
+            title: "EEOC 4/5ths Rule & NYC LL144 Ledger",
+            description: "Automated bias audit tracking and downloadable PDF compliance certificates for active hiring pipelines.",
+            badge: "Audit Ready",
             actionLabel: "Inspect Governance",
             actionHref: "/dashboard/compliance",
             color: "purple"
         }
-    ]);
+    ];
 
     return (
         <Card className="p-8 md:p-10 rounded-xl bg-slate-900 border-border text-white shadow-sm relative overflow-hidden">
@@ -87,14 +97,18 @@ export function RecruiterBriefing() {
                             <Clock className="w-4 h-4 text-purple-400" />
                             <div>
                                 <p className="text-[9px] font-black uppercase text-slate-400">Hours Reclaimed</p>
-                                <p className="text-sm font-black text-white">142 Hours</p>
+                                <p data-testid="briefing-hours-reclaimed" className="text-sm font-black text-white">
+                                    {safeHours} {safeHours === 1 ? "Hour" : "Hours"}
+                                </p>
                             </div>
                         </div>
                         <div className="px-4 py-2 bg-white/5 rounded-2xl border border-white/10 flex items-center gap-3">
                             <DollarSign className="w-4 h-4 text-emerald-400" />
                             <div>
-                                <p className="text-[9px] font-black uppercase text-slate-400">ATS Budget Saved</p>
-                                <p className="text-sm font-black text-emerald-400">$1,850</p>
+                                <p className="text-[9px] font-black uppercase text-slate-400">Est. Budget Saved</p>
+                                <p data-testid="briefing-budget-saved" className="text-sm font-black text-emerald-400">
+                                    ${estimatedBudgetSaved.toLocaleString()}
+                                </p>
                             </div>
                         </div>
                     </div>

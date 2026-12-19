@@ -753,12 +753,10 @@ async def get_credits(
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    # Get plan name if subscribed
-    plan_name = "Free"
-    if tenant.subscription_plan_id:
-        plan = await db.get(SubscriptionPlan, tenant.subscription_plan_id)
-        if plan:
-            plan_name = plan.name
+    # Resolve canonical plan name (matches /tenants/me)
+    from services.billing_service import resolve_tenant_plan_name
+
+    plan_name = await resolve_tenant_plan_name(tenant, db)
 
     # Recent transactions
     tx_result = await db.execute(

@@ -104,7 +104,7 @@ export function CandidateDrawer({
         <Drawer.Overlay className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50" />
         <Drawer.Content
           data-testid="candidate-vaul-drawer"
-          className="fixed top-0 right-0 bottom-0 w-full max-w-xl bg-card border-l border-border z-50 flex flex-col shadow-2xl overflow-hidden font-sans outline-none"
+          className="fixed inset-y-0 right-0 left-auto w-[min(36rem,100vw)] max-w-full bg-card border-l border-border z-50 flex flex-col shadow-2xl overflow-x-hidden overflow-y-hidden font-sans outline-none"
         >
           {/* Pinned Information Header */}
           <div className="p-5 border-b border-border bg-card/95 backdrop-blur-sm flex-shrink-0">
@@ -158,11 +158,11 @@ export function CandidateDrawer({
             </div>
 
             {/* Stage Progress Bar / Selector */}
-            <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
+            <div className="mt-4 pt-3 border-t border-border/50 flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-muted-foreground flex-shrink-0">
                 Stage:
               </span>
-              <div className="flex items-center gap-1 flex-1 overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0">
                 {STAGES.map((st) => {
                   const isCurrent = candidate.status.toLowerCase() === st.id;
                   return (
@@ -258,8 +258,8 @@ export function CandidateDrawer({
                 </div>
 
                 {/* Interview .ics Quick Action */}
-                <div className="flex items-center justify-between rounded-xl border border-border bg-muted/20 p-3 text-xs">
-                  <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-3 text-xs">
+                  <div className="space-y-0.5 min-w-0">
                     <p className="font-semibold text-foreground">Interview Calendar Invite</p>
                     <p className="text-[11px] text-muted-foreground">
                       Download RFC 5545 .ics file for Google Calendar / Outlook
@@ -271,7 +271,7 @@ export function CandidateDrawer({
                     size="sm"
                     disabled={downloadingIcs}
                     onClick={handleDownloadIcs}
-                    className="h-8 gap-1.5 text-xs font-semibold"
+                    className="h-8 gap-1.5 text-xs font-semibold shrink-0"
                   >
                     <CalendarPlus className="w-3.5 h-3.5" />
                     <span>{downloadingIcs ? "Downloading..." : "Download .ics"}</span>
@@ -407,7 +407,7 @@ export function CandidateDrawer({
           </div>
 
           {/* Drawer Footer */}
-          <div className="p-4 border-t border-border bg-card flex items-center justify-between flex-shrink-0">
+          <div className="p-4 border-t border-border bg-card flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
             <Link
               href={`/dashboard/outreach?emails=${encodeURIComponent(candidate.email)}`}
               className="text-xs font-medium text-primary hover:underline flex items-center gap-1"

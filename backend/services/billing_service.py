@@ -193,6 +193,20 @@ async def seed_default_subscription_plans(db: Optional[AsyncSession] = None) -> 
         return await _seed(session)
 
 
+async def resolve_tenant_plan_name(tenant: Any, db: AsyncSession) -> str:
+    """Resolve the canonical display plan name consistently across /tenants/me and /billing/credits."""
+    from db.models import SubscriptionPlan
+
+    if getattr(tenant, "subscription_plan_id", None):
+        plan = await db.get(SubscriptionPlan, tenant.subscription_plan_id)
+        if plan and getattr(plan, "name", None):
+            return str(plan.name)
+    legacy_plan = str(getattr(tenant, "subscription_plan", "") or "").strip().lower()
+    if legacy_plan in BYOK_ELIGIBLE_PLANS:
+        return "Enterprise" if legacy_plan == "enterprise" else "Growth"
+    return "Free"
+
+
 async def is_tenant_byok_eligible(tenant_id: str, db: Optional[AsyncSession] = None) -> bool:
     """Return True if the tenant is on Growth or Enterprise (or an active BYOK-eligible tier)."""
     from db.models import AsyncSessionLocal, SubscriptionPlan, Tenant
