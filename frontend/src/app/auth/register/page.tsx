@@ -19,18 +19,39 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { cn } from "@/lib/utils";
+import { getPendingJobId, savePendingJobId } from "@/lib/pendingJob";
 
 const springPreset = { type: "spring" as const, stiffness: 400, damping: 30 };
 
 function RegisterContent() {
   const searchParams = useSearchParams();
   const portalParam = searchParams.get("portal");
-  return <RegisterContentForm key={portalParam || "default"} portalParam={portalParam} />;
+  const jobIdParam = searchParams.get("job_id");
+  return (
+    <RegisterContentForm
+      key={`${portalParam || "default"}-${jobIdParam || "none"}`}
+      portalParam={portalParam}
+      jobIdParam={jobIdParam}
+    />
+  );
 }
 
-function RegisterContentForm({ portalParam }: { portalParam: string | null }) {
+function RegisterContentForm({
+  portalParam,
+  jobIdParam,
+}: {
+  portalParam: string | null;
+  jobIdParam: string | null;
+}) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
+  const resolvedJobId = jobIdParam || getPendingJobId();
+
+  useEffect(() => {
+    if (jobIdParam) {
+      savePendingJobId(jobIdParam);
+    }
+  }, [jobIdParam]);
 
   const [portal, setPortal] = useState<"recruiter" | "candidate">(
     portalParam === "candidate" ? "candidate" : "recruiter"
@@ -140,7 +161,11 @@ function RegisterContentForm({ portalParam }: { portalParam: string | null }) {
       });
 
       const isCandidateUser = (res as any)?.role ? (res as any).role === "candidate" : portal === "candidate";
-      const destination = (res as any)?.redirect_to || (isCandidateUser ? "/portal" : "/dashboard");
+      const pendingJob = resolvedJobId || getPendingJobId();
+      const destination =
+        isCandidateUser && pendingJob
+          ? `/portal/jobs?job_id=${encodeURIComponent(pendingJob)}`
+          : (res as any)?.redirect_to || (isCandidateUser ? "/portal" : "/dashboard");
       router.push(destination);
     } catch (err: any) {
       const msg = err.response?.data?.detail || "Invalid or expired verification code.";
@@ -171,6 +196,17 @@ function RegisterContentForm({ portalParam }: { portalParam: string | null }) {
       >
         <Card className="bg-card border-border shadow-md p-6 sm:p-10 space-y-6 rounded-xl">
           {/* Segmented Persona Switcher with Spring Active Pill */}
+          {step === "form" && portal === "candidate" && resolvedJobId && (
+            <div
+              data-testid="register-job-handoff-banner"
+              className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                Finishing your free signup — we&apos;ll open <strong>Instant Fit Check &amp; HonestMatch</strong> for your selected role next.
+              </span>
+            </div>
+          )}
           {step === "form" && (
             <div className="relative grid grid-cols-2 p-1 bg-muted rounded-2xl text-xs font-bold border border-border">
               <button

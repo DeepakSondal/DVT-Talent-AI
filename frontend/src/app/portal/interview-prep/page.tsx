@@ -16,7 +16,7 @@ import { toast } from "sonner";
 
 function InterviewPrepContent() {
   const searchParams = useSearchParams();
-  const initialJobId = searchParams.get("jobId") || "";
+  const initialJobId = searchParams.get("jobId") || searchParams.get("job_id") || "";
   const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId);
 
   // Load candidate jobs to populate dropdown selector

@@ -4,6 +4,7 @@ import { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { getPendingJobId } from "@/lib/pendingJob";
 
 function AuthContent() {
   const router = useRouter();
@@ -27,13 +28,16 @@ function AuthContent() {
       }
 
       toast.success("Successfully signed in!");
+      const pendingJob = getPendingJobId();
       const safeRedirect =
         resolvedRedirect && resolvedRedirect.startsWith("/") && !resolvedRedirect.startsWith("//") && !resolvedRedirect.includes("\\")
           ? resolvedRedirect
           : redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//") && !redirectParam.includes("\\")
             ? redirectParam
             : resolvedRole === "candidate"
-              ? "/portal"
+              ? pendingJob
+                ? `/portal/jobs?job_id=${encodeURIComponent(pendingJob)}`
+                : "/portal"
               : "/dashboard";
       router.push(safeRedirect);
     };
