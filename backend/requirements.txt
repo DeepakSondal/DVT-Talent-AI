@@ -12,7 +12,7 @@ celery>=5.4.0
 
 httpx>=0.28.1
 openai>=1.60.0
-pydantic-ai-slim[openai,anthropic,groq,logfire]==2.80.0
+pydantic-ai-slim[openai,anthropic,groq,logfire]==2.82.0
 logfire[fastapi]>=5.4.0
 
 # Auth — kept pinned for security stability
@@ -43,7 +43,7 @@ pgvector>=0.2.0
 python-docx>=1.1.0
 pypdf>=6.21.4
 python-dateutil>=2.9.0
-rapidfuzz>=3.14.7
+rapidfuzz>=4.0.1
 icalendar>=7.3.3
 pybreaker>=1.4.1
 fpdf2>=2.9.0
@@ -57,8 +57,8 @@ opentelemetry-exporter-otlp>=1.45.2
 pytest>=9.0.0
 pytest-asyncio>=1.4.1
 pytest-httpx>=0.36.0
-hypothesis>=6.171.0
-pydantic-evals==2.80.0
+hypothesis>=6.177.1
+pydantic-evals==2.82.0
 pyyaml>=6.0.2
 psutil>=5.9.0
 aiosqlite>=0.20.0

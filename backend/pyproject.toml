@@ -17,7 +17,7 @@ dependencies = [
     "celery>=5.4.0",
     "httpx>=0.28.1",
     "openai>=1.60.0",
-    "pydantic-ai-slim[openai,anthropic,groq,logfire]==2.80.0",
+    "pydantic-ai-slim[openai,anthropic,groq,logfire]==2.82.0",
     "logfire[fastapi]>=5.4.0",
     "python-jose[cryptography]>=3.5.0",
     "passlib[bcrypt]==1.9.6",
